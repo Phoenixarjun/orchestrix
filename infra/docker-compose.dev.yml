@@ -1,0 +1,135 @@
+version: '3.8'
+
+services:
+  # ----------------------------------------
+  # 1. Order DB (For Order Intake Service)
+  # ----------------------------------------
+  postgres-order:
+    image: postgres:16-alpine
+    container_name: orchestrix-db-order
+    environment:
+      POSTGRES_USER: order_user
+      POSTGRES_PASSWORD: order_password
+      POSTGRES_DB: order_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_order_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U order_user -d order_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ----------------------------------------
+  # 2. Saga DB (For Orchestrator Service)
+  # ----------------------------------------
+  postgres-saga:
+    image: postgres:16-alpine
+    container_name: orchestrix-db-saga
+    environment:
+      POSTGRES_USER: saga_user
+      POSTGRES_PASSWORD: saga_password
+      POSTGRES_DB: saga_db
+    ports:
+      - "5433:5432" # Mapped to 5433 on your laptop
+    volumes:
+      - pg_saga_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U saga_user -d saga_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ----------------------------------------
+  # 3. Payment DB (For Payment Service)
+  # ----------------------------------------
+  postgres-payment:
+    image: postgres:16-alpine
+    container_name: orchestrix-db-payment
+    environment:
+      POSTGRES_USER: payment_user
+      POSTGRES_PASSWORD: payment_password
+      POSTGRES_DB: payment_db
+    ports:
+      - "5434:5432" # Mapped to 5434 on your laptop
+    volumes:
+      - pg_payment_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U payment_user -d payment_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ----------------------------------------
+  # 4. Auth & Governance DB (For API Gateway/Auth)
+  # ----------------------------------------
+  postgres-auth:
+    image: postgres:16-alpine
+    container_name: orchestrix-db-auth
+    environment:
+      POSTGRES_USER: auth_user
+      POSTGRES_PASSWORD: auth_password
+      POSTGRES_DB: auth_db
+    ports:
+      - "5435:5432" # Mapped to 5435 on your laptop
+    volumes:
+      - pg_auth_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U auth_user -d auth_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ----------------------------------------
+  # 5. In-Memory Cache (Valkey)
+  # ----------------------------------------
+  valkey:
+    image: valkey/valkey:8.0-alpine
+    container_name: orchestrix-valkey
+    ports:
+      - "6379:6379"
+    volumes:
+      - valkey_data:/data
+    command: ["valkey-server", "--appendonly", "yes"]
+
+  # ----------------------------------------
+  # 6. Event Broker (Redpanda)
+  # ----------------------------------------
+  redpanda:
+    image: docker.redpanda.com/redpandadata/redpanda:latest
+    container_name: orchestrix-redpanda
+    command:
+      - redpanda
+      - start
+      - --mode dev-container
+      - --smp 1
+      - --memory 1G
+    ports:
+      - "9092:9092"
+      - "8081:8081"
+      - "8082:8082"
+      - "9644:9644"
+    volumes:
+      - redpanda_data:/var/lib/redpanda/data
+
+  # ----------------------------------------
+  # 7. Redpanda Console (Kafka UI)
+  # ----------------------------------------
+  redpanda-console:
+    image: docker.redpanda.com/redpandadata/console:latest
+    container_name: orchestrix-redpanda-console
+    ports:
+      - "8080:8080"
+    environment:
+      KAFKA_BROKERS: redpanda:9092
+    depends_on:
+      - redpanda
+
+volumes:
+  pg_order_data:
+  pg_saga_data:
+  pg_payment_data:
+  pg_auth_data:
+  valkey_data:
+  redpanda_data:
