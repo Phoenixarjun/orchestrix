@@ -159,58 +159,48 @@ All colorblind-safe. Do not substitute or reorder.
 ## 🗂️ Section 3: File Structure Contract
 
 ```
-/frontend
-├── /app
-│   ├── layout.tsx                    # Root layout — ThemeProvider here
-│   ├── page.tsx                      # Home / Landing (public)
-│   ├── /about/page.tsx
-│   ├── /contact/page.tsx
-│   ├── /products
-│   │   ├── page.tsx                  # Storefront grid
-│   │   └── /[id]/page.tsx            # Product Detail Page
-│   ├── /auth
-│   │   ├── /login/page.tsx
-│   │   └── /register/page.tsx
-│   ├── /cart/page.tsx
-│   ├── /checkout/page.tsx            # idempotency_key generated on mount
-│   ├── /account
-│   │   ├── /orders/page.tsx
-│   │   └── /orders/[id]/page.tsx     # Live order Saga tracker
-│   ├── /bpo
-│   │   ├── layout.tsx
-│   │   ├── /dashboard/page.tsx
-│   │   └── /orders/[id]/page.tsx
-│   └── /admin
-│       ├── layout.tsx
-│       ├── /dashboard/page.tsx
-│       ├── /products/page.tsx
-│       ├── /products/new/page.tsx
-│       └── /users/page.tsx
+/frontend/orchestrix-web
+├── /public                 # Static assets (logo-dark.png, logo-white.png, fonts)
+├── /src
+│   ├── /app                # 🚦 ROUTING ONLY (Next.js App Router)
+│   │   ├── (public)        # Route groups (doesn't affect URL, just groups layouts)
+│   │   │   ├── page.tsx    # Landing page
+│   │   ├── (auth)
+│   │   │   ├── login/page.tsx
+│   │   │   ├── register/page.tsx
+│   │   ├── /dashboard
+│   │   ├── layout.tsx      # Global Root Layout (Providers, Fonts)
+│   │   ├── error.tsx       # Global Error Boundary
+│   │   └── loading.tsx     # Global Suspense Fallback
+│   │
+│   ├── /features           # 🧠 THE HEART OF THE APP (Domain-Driven)
+│   │   ├── /auth           # Everything related to Authentication lives here
+│   │   │   ├── /components # LoginForm, RegisterForm, PasswordStrength
+│   │   │   ├── /api        # Login/Register fetch calls
+│   │   │   ├── /schemas    # Zod schemas for auth
+│   │   │   └── /store      # Zustand slice / Context for User Session
+│   │   ├── /catalog        # Everything related to products
+│   │   ├── /checkout       # Everything related to payments/cart
+│   │   └── /orders         # Everything related to order tracking
+│   │
+│   ├── /components         # 🧩 GLOBAL SHARED UI ONLY (No business logic)
+│   │   ├── /ui             # Shadcn primitives (Button, Input, Card, Toast)
+│   │   ├── /layout         # TopNavbar, Footer, MainSidebar
+│   │   └── /shared         # Generic EmptyState, CustomSkeleton, Logo
+│   │
+│   ├── /lib                # 🛠️ CORE INFRASTRUCTURE
+│   │   ├── /api-client     # Axios/Fetch base setup & interceptors (attaches JWT)
+│   │   ├── /utils          # Tailwind `cn()` merger, date formatters, currency formatters
+│   │   └── /constants      # Global ENV validations, Theme configs
+│   │
+│   ├── /hooks              # 🪝 GLOBAL HOOKS (Feature-agnostic)
+│   │   ├── useDebounce.ts
+│   │   └── useMediaQuery.ts
+│   │
+│   └── /types              # 🏷️ GLOBAL TYPES (e.g., API Gateway generic error types)
 │
-├── /components
-│   ├── /ui                           # ShadCN generated — do not manually edit
-│   ├── /layout                       # Navbar, Sidebar, Footer, ThemeToggle
-│   ├── /storefront                   # ProductCard, ProductGrid, ProductCarousel
-│   ├── /checkout                     # CheckoutForm, OrderSummary
-│   ├── /order                        # OrderTimeline, OrderStatusBadge, OrderCard
-│   ├── /admin                        # DataTable, UserRoleManager, ProductForm
-│   ├── /bpo                          # TriageQueue, SagaStateViewer, RefundDialog
-│   ├── /charts                       # MetricCard, OrderVolumeChart, SystemHealthChart
-│   └── /shared                       # ErrorBoundary, EmptyState, ConfirmDialog, Skeleton wrappers
-│
-├── /lib
-│   ├── /api
-│   │   ├── catalog.ts
-│   │   ├── orders.ts
-│   │   ├── auth.ts
-│   │   ├── governance.ts
-│   │   └── types.ts                  # All Zod schemas + inferred TypeScript types
-│   ├── /hooks
-│   ├── /utils
-│   └── /config                       # Validated env config — never process.env in components
-│
-├── /types
-├── middleware.ts                     # Route protection ONLY
+├── .env.local              # Local environment variables
+├── middleware.ts           # Next.js Edge Middleware (Intercepts unauthenticated users)
 ├── tailwind.config.ts
 └── next.config.ts
 ```
