@@ -1,26 +1,156 @@
 @import "tailwindcss";
 
+/* ============================================================
+   ORCHESTRIX DESIGN SYSTEM — CSS VARIABLE FOUNDATION
+   Source: frontend/AGENT.md § Section 2
+   DO NOT hardcode hex values in components. Use tokens only.
+   ============================================================ */
+
+/* ---- Light Theme (Default) -------------------------------- */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* Brand */
+  --brand-primary: #1E2A78;
+  --brand-accent: #6C5CE7;
+
+  /* Status */
+  --status-success: #2ECC71;
+  --status-warning: #F6C453;
+  --status-error: #E63946;
+  --commerce-accent: #F4A261;
+
+  /* Surface */
+  --background: #F8FAFC;
+  --card: #FFFFFF;
+  --elevated: #F1F5F9;
+  --hover: #E2E8F0;
+
+  /* Borders */
+  --border: #E2E8F0;
+  --border-subtle: #CBD5E1;
+
+  /* Text */
+  --foreground: #0F172A;
+  --text-secondary: #334155;
+  --text-muted: #64748B;
+  --text-disabled: #94A3B8;
+
+  /* Semantic Aliases (ShadCN-compatible naming) */
+  --primary: #1E2A78;
+  --primary-foreground: #F1F5F9;
+  --accent: #6C5CE7;
+  --accent-foreground: #F1F5F9;
+  --muted: #F1F5F9;
+  --muted-foreground: #64748B;
+  --destructive: #E63946;
+  --ring: #6C5CE7;
+  --radius: 0.5rem;
+  --input: #E2E8F0;
 }
 
+/* ---- Dark Theme ------------------------------------------- */
+.dark {
+  /* Surface */
+  --background: #0F172A;
+  --card: #1B2433;
+  --elevated: #1E293B;
+  --hover: #273449;
+
+  /* Borders */
+  --border: #334155;
+  --border-subtle: #475569;
+
+  /* Text */
+  --foreground: #F1F5F9;
+  --text-secondary: #CBD5E1;
+  --text-muted: #94A3B8;
+  --text-disabled: #64748B;
+
+  /* Semantic Aliases */
+  --muted: #1E293B;
+  --muted-foreground: #94A3B8;
+  --input: #334155;
+}
+
+/* ---- Tailwind v4 @theme Mapping (CSS Vars → Utilities) ---- */
 @theme inline {
+  --font-sans: var(--font-inter);
+
+  /* Backgrounds */
   --color-background: var(--background);
+  --color-card: var(--card);
+  --color-elevated: var(--elevated);
+  --color-hover: var(--hover);
+
+  /* Borders */
+  --color-border: var(--border);
+  --color-border-subtle: var(--border-subtle);
+  --color-input: var(--input);
+
+  /* Text */
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-text-secondary: var(--text-secondary);
+  --color-text-muted: var(--text-muted);
+  --color-text-disabled: var(--text-disabled);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+
+  /* Brand */
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-brand-primary: var(--brand-primary);
+  --color-brand-accent: var(--brand-accent);
+
+  /* Status */
+  --color-success: var(--status-success);
+  --color-warning: var(--status-warning);
+  --color-destructive: var(--destructive);
+  --color-commerce: var(--commerce-accent);
+
+  /* Ring */
+  --color-ring: var(--ring);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+/* ---- Base Styles ------------------------------------------ */
+*,
+*::before,
+*::after {
+  border-color: var(--border);
+}
+
+html {
+  color-scheme: light dark;
 }
 
 body {
-  background: var(--background);
+  background-color: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-inter, 'Inter', system-ui, sans-serif);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* ---- Gradient System (Restricted Use per AGENT.md §2.5) --- */
+.gradient-brand {
+  background: linear-gradient(135deg, #1E2A78 0%, #6C5CE7 100%);
+}
+
+.gradient-bg-soft {
+  background: linear-gradient(180deg, #0F172A 0%, #1E293B 100%);
+}
+
+/* ---- Focus Ring ------------------------------------------- */
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: var(--radius);
+}
+
+/* ---- Smooth Transitions ----------------------------------- */
+.transition-theme {
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease;
 }
