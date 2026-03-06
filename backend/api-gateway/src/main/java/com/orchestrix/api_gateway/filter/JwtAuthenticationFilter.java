@@ -1,0 +1,88 @@
+package com.orchestrix.api_gateway.filter;
+
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.io.Decoders;
+import io.jsonwebtoken.security.Keys;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.cloud.gateway.filter.GatewayFilterChain;
+import org.springframework.cloud.gateway.filter.GlobalFilter;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Component;
+import org.springframework.web.server.ServerWebExchange;
+import reactor.core.publisher.Mono;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import javax.crypto.SecretKey;
+
+@Component
+public class JwtAuthenticationFilter implements GlobalFilter {
+
+    private static final Logger log = LoggerFactory.getLogger(JwtAuthenticationFilter.class);
+
+    @Value("${application.security.jwt.secret-key:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}")
+    private String secretKey;
+
+    @Override
+    public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
+        
+        // 1. ZERO TRUST: Strip out any fake "X-User-Role" headers sent by hackers
+        ServerWebExchange mutatedExchange = exchange.mutate()
+                .request(r -> r.headers(headers -> headers.remove("X-User-Role")))
+                .build();
+
+        // 2. Check if the user sent a JWT token
+        String authHeader = mutatedExchange.getRequest().getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
+
+        if (authHeader != null && authHeader.startsWith("Bearer ")) {
+            String token = authHeader.substring(7);
+            
+            try {
+                // 3. Cryptographically verify the token hasn't been tampered with
+                Claims claims = Jwts.parser()
+                        .verifyWith(getSigningKey())
+                        .build()
+                        .parseSignedClaims(token)
+                        .getPayload();
+
+                // 4. Extract the role (assuming you saved it as 'role' in the Auth Service)
+                // If it's missing, default to a standard USER
+                String role = claims.get("role", String.class);
+                if (role == null) {
+                    role = "USER"; 
+                }
+
+                // 5. Inject the REAL, verified role into the header for the Go Service
+                String finalRole = role;
+                mutatedExchange = mutatedExchange.mutate()
+                        .request(r -> r.header("X-User-Role", finalRole))
+                        .build();
+
+            } catch (io.jsonwebtoken.ExpiredJwtException e) {
+                log.warn("JWT Verification failed - Token Expired: {}", e.getMessage());
+                mutatedExchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
+                return mutatedExchange.getResponse().setComplete();
+            } catch (io.jsonwebtoken.security.SignatureException | io.jsonwebtoken.MalformedJwtException e) {
+                log.warn("JWT Verification failed - Invalid Signature/Format: {}", e.getMessage());
+                mutatedExchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
+                return mutatedExchange.getResponse().setComplete();
+            } catch (Exception e) {
+                log.error("JWT Verification failed - Unhandled Error: {}", e.getMessage());
+                // If the token is fake or unparseable, kick them out instantly!
+                mutatedExchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
+                return mutatedExchange.getResponse().setComplete();
+            }
+        }
+
+        // 6. Forward the safe, verified request downstream (to Go or Java Auth)
+        return chain.filter(mutatedExchange);
+    }
+
+    private SecretKey getSigningKey() {
+        byte[] keyBytes = Decoders.BASE64.decode(secretKey);
+        return Keys.hmacShaKeyFor(keyBytes);
+    }
+}
