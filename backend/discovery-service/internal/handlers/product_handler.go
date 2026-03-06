@@ -1,0 +1,146 @@
+package handlers
+
+import (
+	"net/http"
+	"strconv"
+
+	"github.com/gin-gonic/gin"
+	"github.com/orchestrix/discovery-service/internal/models"
+	"github.com/orchestrix/discovery-service/internal/repository"
+	"go.mongodb.org/mongo-driver/bson"
+	"go.mongodb.org/mongo-driver/bson/primitive"
+	"go.mongodb.org/mongo-driver/mongo"
+)
+
+// POST /api/products
+func CreateProduct(c *gin.Context) {
+	var product models.Product
+
+	// BindJSON translates the incoming HTTP JSON into our Go Struct
+	if err := c.ShouldBindJSON(&product); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	// Call the Database layer
+	if err := repository.CreateProduct(&product); err != nil {
+		// --- NEW: Check if the error is a MongoDB Duplicate Key Error ---
+		if mongo.IsDuplicateKeyError(err) {
+			c.JSON(http.StatusConflict, gin.H{"error": "A product with this name already exists"})
+			return
+		}
+		
+		// Otherwise, it's a generic server error
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create product"})
+		return
+	}
+
+	// Return 201 Created
+	c.JSON(http.StatusCreated, product)
+}
+
+
+// GET /api/products
+func GetProducts(c *gin.Context) {
+	// 1. Initialize an empty MongoDB filter
+	filter := bson.M{}
+
+	// 2. Exact Match Filter: Category (e.g., ?category=Electronics)
+	if category := c.Query("category"); category != "" {
+		filter["category"] = category
+	}
+
+	// 3. Exact Match Filter: Brand (e.g., ?brand=Sony)
+	if brand := c.Query("brand"); brand != "" {
+		filter["brand"] = brand
+	}
+
+	// 4. Fuzzy Search: Name (e.g., ?search=playstation)
+	// $regex allows partial matches. Options: "i" means Case-Insensitive!
+	if search := c.Query("search"); search != "" {
+		filter["name"] = bson.M{"$regex": primitive.Regex{Pattern: search, Options: "i"}}
+	}
+
+	// 5. Pass the filter to the database
+	// --- NEW: Pagination Logic ---
+	// Default to page 1, limit 10 if not provided by the frontend
+	page, _ := strconv.ParseInt(c.DefaultQuery("page", "1"), 10, 64)
+	limit, _ := strconv.ParseInt(c.DefaultQuery("limit", "10"), 10, 64)
+
+	// Prevent malicious users from requesting 1 million items at once
+	if limit > 100 {
+		limit = 100
+	}
+
+	// Pass page and limit to the repository
+	products, err := repository.GetProducts(filter, page, limit)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch products"})
+		return
+	}
+
+	c.JSON(http.StatusOK, products)
+}
+
+// GET /api/products/:id
+func GetProductByID(c *gin.Context) {
+	// Grab the ":id" parameter from the URL
+	id := c.Param("id")
+
+	product, err := repository.GetProductByID(id)
+	if err != nil {
+		// New: Handle Invalid ObjectID Hex length specifically
+		if err == primitive.ErrInvalidHex {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid Product ID format"})
+			return
+		}
+
+		// If Mongo can't find it, return a classic 404 Not Found
+		c.JSON(http.StatusNotFound, gin.H{"error": "Product not found"})
+		return
+	}
+
+	c.JSON(http.StatusOK, product)
+}
+
+// PUT /api/products/:id
+func UpdateProduct(c *gin.Context) {
+	id := c.Param("id")
+	var product models.Product
+
+	if err := c.ShouldBindJSON(&product); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	if err := repository.UpdateProduct(id, &product); err != nil {
+		// New: Handle Invalid ObjectID format
+		if err == primitive.ErrInvalidHex {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid Product ID format"})
+			return
+		}
+
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update product"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"message": "Product updated successfully"})
+}
+
+// DELETE /api/products/:id
+func DeleteProduct(c *gin.Context) {
+	id := c.Param("id")
+
+	if err := repository.DeleteProduct(id); err != nil {
+		// New: Handle Invalid ObjectID format
+		if err == primitive.ErrInvalidHex {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid Product ID format"})
+			return
+		}
+
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete product"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"message": "Product deleted successfully"})
+}
