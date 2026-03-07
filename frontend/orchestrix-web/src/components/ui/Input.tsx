@@ -1,76 +1,39 @@
-import * as React from 'react';
-import { cn } from '@/lib/utils/cn';
+import * as React from "react"
 
-// ── Types ─────────────────────────────────────────────────────────────────────
-interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
-  label: string;
+import { cn } from "@/lib/utils"
+
+export interface InputProps extends React.ComponentProps<"input"> {
+  label?: React.ReactNode;
   error?: string;
-  helperText?: string;
 }
 
-// ── Component ─────────────────────────────────────────────────────────────────
-export const Input = React.forwardRef<HTMLInputElement, InputProps>(
-  ({ label, error, helperText, className, id, ...props }, ref) => {
-    const inputId = id ?? `input-${label.toLowerCase().replace(/\s+/g, '-')}`;
-    const errorId = `${inputId}-error`;
-
+const Input = React.forwardRef<HTMLInputElement, InputProps>(
+  ({ className, type, label, error, ...props }, ref) => {
     return (
-      <div className="flex flex-col gap-1.5">
-        {/* Label */}
-        <label
-          htmlFor={inputId}
-          className="text-xs font-semibold uppercase tracking-wider text-text-muted"
-        >
-          {label}
-          {props.required && (
-            <span className="ml-0.5 text-destructive" aria-hidden="true">*</span>
-          )}
-        </label>
-
-        {/* Input */}
+      <div className="flex flex-col space-y-1.5 w-full">
+        {label && (
+          <label className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 text-foreground">
+            {label}
+          </label>
+        )}
         <input
-          id={inputId}
-          ref={ref}
-          aria-invalid={!!error}
-          aria-describedby={error ? errorId : helperText ? `${inputId}-helper` : undefined}
+          type={type}
+          data-slot="input"
           className={cn(
-            'w-full rounded-xl border px-4 py-2.5 text-sm outline-none',
-            'bg-white/5 text-foreground placeholder:text-text-disabled',
-            'border-white/10',
-            'transition-all duration-200 ease-in-out',
-            // Focus — accent glow
-            'focus:border-accent/60 focus:bg-white/8 focus:ring-2 focus:ring-accent/15',
-            // Error state
-            error ? 'border-destructive/50 focus:border-destructive/60 focus:ring-destructive/15' : '',
-            'disabled:cursor-not-allowed disabled:opacity-40',
+            "h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50",
+            error && "border-destructive focus-visible:ring-destructive",
             className
           )}
+          ref={ref}
           {...props}
         />
-
-        {/* Helper text */}
-        {helperText && !error && (
-          <p id={`${inputId}-helper`} className="text-xs text-text-muted">
-            {helperText}
-          </p>
-        )}
-
-        {/* Inline error */}
         {error && (
-          <p
-            id={errorId}
-            role="alert"
-            className="flex items-center gap-1.5 text-xs text-destructive"
-          >
-            <svg className="h-3 w-3 shrink-0" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true">
-              <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
-            </svg>
-            {error}
-          </p>
+          <p className="text-[0.8rem] font-medium text-destructive">{error}</p>
         )}
       </div>
-    );
+    )
   }
-);
+)
+Input.displayName = "Input"
 
-Input.displayName = 'Input';
+export { Input }
