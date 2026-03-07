@@ -1,0 +1,40 @@
+name: Next.js Frontend CI
+
+on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - 'frontend/orchestrix-web/**' # Triggers only if the Next.js app changes
+  pull_request:
+    branches: [ "main" ]
+    paths:
+      - 'frontend/orchestrix-web/**'
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    # Point GitHub exactly to where your Next.js package.json lives
+    defaults:
+      run:
+        working-directory: ./frontend/orchestrix-web
+
+    steps:
+    - name: Checkout Code
+      uses: actions/checkout@v4
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '20' # LTS version required for Next.js 15
+        cache: 'npm'
+        cache-dependency-path: frontend/orchestrix-web/package-lock.json
+
+    - name: Install Dependencies
+      run: npm ci
+
+    - name: Run ESLint
+      run: npm run lint
+
+    - name: Run Jest Tests
+      run: npm run test

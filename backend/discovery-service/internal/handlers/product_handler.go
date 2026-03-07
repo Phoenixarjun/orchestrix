@@ -3,6 +3,7 @@ package handlers
 import (
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/orchestrix/discovery-service/internal/models"
@@ -45,20 +46,46 @@ func GetProducts(c *gin.Context) {
 	// 1. Initialize an empty MongoDB filter
 	filter := bson.M{}
 
-	// 2. Exact Match Filter: Category (e.g., ?category=Electronics)
+	// 2. Exact Match Filter: Category (e.g., ?category=Electronics,Fashion)
 	if category := c.Query("category"); category != "" {
-		filter["category"] = category
+		categories := strings.Split(category, ",")
+		var regexCategories []primitive.Regex
+		for _, cat := range categories {
+			regexCategories = append(regexCategories, primitive.Regex{Pattern: "^" + strings.TrimSpace(cat) + "$", Options: "i"})
+		}
+		filter["category"] = bson.M{"$in": regexCategories}
 	}
 
-	// 3. Exact Match Filter: Brand (e.g., ?brand=Sony)
+	// 3. Exact Match Filter: Brand (e.g., ?brand=Sony,Apple)
 	if brand := c.Query("brand"); brand != "" {
-		filter["brand"] = brand
+		brands := strings.Split(brand, ",")
+		var regexBrands []primitive.Regex
+		for _, b := range brands {
+			regexBrands = append(regexBrands, primitive.Regex{Pattern: "^" + strings.TrimSpace(b) + "$", Options: "i"})
+		}
+		filter["brand"] = bson.M{"$in": regexBrands}
 	}
 
-	// 4. Fuzzy Search: Name (e.g., ?search=playstation)
-	// $regex allows partial matches. Options: "i" means Case-Insensitive!
+	// 4. Smart Multi-Word Search
 	if search := c.Query("search"); search != "" {
-		filter["name"] = bson.M{"$regex": primitive.Regex{Pattern: search, Options: "i"}}
+		// Split the search string into individual words (e.g., "apple mobile" -> ["apple", "mobile"])
+		words := strings.Fields(search)
+		var searchConditions []bson.M
+
+		for _, word := range words {
+			// For each word, look in Name OR Brand OR Category
+			condition := bson.M{
+				"$or": []bson.M{
+					{"name": bson.M{"$regex": primitive.Regex{Pattern: word, Options: "i"}}},
+					{"brand": bson.M{"$regex": primitive.Regex{Pattern: word, Options: "i"}}},
+					{"category": bson.M{"$regex": primitive.Regex{Pattern: word, Options: "i"}}},
+				},
+			}
+			searchConditions = append(searchConditions, condition)
+		}
+
+		// Require ALL words to match somewhere in the document
+		filter["$and"] = searchConditions
 	}
 
 	// 5. Pass the filter to the database
