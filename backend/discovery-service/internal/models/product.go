@@ -15,10 +15,10 @@ type Product struct {
 	
 	Price       float64            `bson:"price" json:"price"`
 	
-	ImageURL    string             `bson:"image_url" json:"imageUrl"`
+	ImageURL    string             `bson:"imageUrl" json:"imageUrl"`
 	
-	InStock     bool               `bson:"in_stock" json:"inStock"`
+	InStock     bool               `bson:"inStock" json:"inStock"`
 	
-	CreatedAt   time.Time          `bson:"created_at" json:"createdAt"`
-	UpdatedAt   time.Time          `bson:"updated_at" json:"updatedAt"`
+	CreatedAt   time.Time          `bson:"createdAt" json:"createdAt"`
+	UpdatedAt   time.Time          `bson:"updatedAt" json:"updatedAt"`
 }

@@ -113,13 +113,13 @@ export function LoginForm() {
       {/* Submit */}
       <Button
         type="submit"
-        variant="primary"
+        variant="default"
         size="lg"
-        isLoading={isSubmitting}
+        disabled={isSubmitting}
         className="w-full"
       >
-        <LogIn className="h-4 w-4" aria-hidden="true" />
-        Sign in
+        <LogIn className="h-4 w-4 mr-2" aria-hidden="true" />
+        {isSubmitting ? "Signing in..." : "Sign in"}
       </Button>
 
       {/* Footer link */}

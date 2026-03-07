@@ -1,0 +1,39 @@
+name: Go Backend CI
+
+on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - 'backend/discovery-service/**' # Triggers only if Discovery Service changes
+  pull_request:
+    branches: [ "main" ]
+    paths:
+      - 'backend/discovery-service/**'
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    
+    # Point GitHub exactly to where your Go code lives
+    defaults:
+      run:
+        working-directory: ./backend/discovery-service
+
+    steps:
+    - name: Checkout Code
+      uses: actions/checkout@v4
+
+    - name: Set up Go
+      uses: actions/setup-go@v5
+      with:
+        go-version: '1.22'
+        cache-dependency-path: backend/discovery-service/go.sum
+
+    - name: Install Dependencies
+      run: go mod download
+
+    - name: Run Go Vet (Static Analysis)
+      run: go vet ./...
+
+    - name: Run Unit Tests
+      run: go test -v -cover ./...
