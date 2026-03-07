@@ -151,13 +151,13 @@ export function RegisterForm() {
       {/* Submit */}
       <Button
         type="submit"
-        variant="primary"
+        variant="default"
         size="lg"
-        isLoading={isSubmitting}
+        disabled={isSubmitting}
         className="w-full"
       >
-        <UserPlus className="h-4 w-4" aria-hidden="true" />
-        Create account
+        <UserPlus className="h-4 w-4 mr-2" aria-hidden="true" />
+        {isSubmitting ? "Creating account..." : "Create account"}
       </Button>
 
       {/* Footer link */}
