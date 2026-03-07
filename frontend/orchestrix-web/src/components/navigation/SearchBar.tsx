@@ -25,7 +25,7 @@ export function SearchBar() {
   return (
     <div className="relative w-full max-w-2xl px-4 md:px-8 group z-50">
       <Command 
-        className={`rounded-md border bg-elevated transition-all focus:outline-none focus-visible:outline-none ${open ? 'border-border shadow-md overflow-visible' : 'border-border/50 shadow-sm overflow-hidden'}`}
+        className={`rounded-md border bg-elevated transition-all focus:outline-none focus:ring-0 focus-visible:outline-none focus-visible:ring-0 focus-within:outline-none focus-within:ring-0 ${open ? 'border-border shadow-md overflow-visible' : 'border-border/50 shadow-sm overflow-hidden'}`}
         shouldFilter={false}
       >
         <CommandInput 
@@ -35,7 +35,7 @@ export function SearchBar() {
           value={query}
           onValueChange={setQuery}
           onKeyDown={handleKeyDown}
-          className="h-10 cursor-text outline-none border-none"
+          className="h-10 cursor-text outline-none focus:outline-none focus:ring-0 focus-visible:ring-0 focus-visible:outline-none border-none focus:border-none ring-0 w-full bg-transparent"
         />
         
         {open && (
