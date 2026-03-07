@@ -1016,7 +1016,27 @@ curl http://localhost:8000/api/products?search=mobile
 
 ---
 
-## 10. Key Takeaways
+## 10. Automated Testing Strategy (Jest & RTL)
+
+### 10.1 Next.js App Router Mocking
+We implemented strict mocks for `next/navigation` to simulate client-side routing within the JSDOM environment.
+- **`useRouter`**: Mocked with a `jest.fn()` tracking `push()` calls, verifying that filters (like `?category=Mobiles`) correctly update the URL natively without causing page reloads.
+- **`useSearchParams` and `usePathname`**: Mocked to supply initial route states and simulated `URLSearchParams` instances.
+
+### 10.2 React Testing Library (RTL) vs. Radix UI
+Radix UI (which underpins ShadCN) relies on pointer events (`onPointerDown`) and complex accessibility nodes that standard JSDOM click events often miss.
+- **The Solution:** We explicitly mocked the internal `Checkbox` component using a `<button>` wrapper. This guarantees that `onCheckedChange` is intercepted reliably when `fireEvent.click()` is fired.
+- **Assertions:** All DOM queries use `getByTestId` or native label accessors for strict AAA testing practices.
+
+### 10.3 Form Validation & Server Actions
+- Tested `LoginForm` and `RegisterForm` components rigorously.
+- Inputs are targeted using `getByPlaceholderText` and `getByRole`.
+- Verified that Zod schema validation messages (like password mismatch) appear in the UI.
+- Simulated Server Actions (`loginAction`, `register`) checking parameter payloads upon submission.
+
+---
+
+## 11. Key Takeaways
 
 ✨ **This phase delivered a production-ready e-commerce UI on Next.js 15**, emphasizing:
 

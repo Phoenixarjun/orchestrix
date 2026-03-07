@@ -66,3 +66,26 @@ To ensure the backend system is production-ready, highly resilient, and adheres 
 ### Java API Gateway Hardening
 *   **Reactive Exception Handling:** In the reactive WebFlux layer (`JwtAuthenticationFilter.java`), massive Java stack traces associated with invalid JWT parsing were explicitly suppressed. Instead of allowing exceptions to crash the WebFlux mono chain—potentially leaking internal cryptographic dependencies—we implemented strict exception catching (`ExpiredJwtException`, `SignatureException`, `MalformedJwtException`).
 *   **Quiet & Secure Rejections:** The filter now handles these cryptographic violations with standard `log.warn() / log.error()` SLF4j outputs, cleanly halting the ServerWebExchange filter chain mapping, and instantly terminating the request with a sanitized `401 Unauthorized` body.
+
+---
+
+## 7. Testing Strategy: Go Backend
+
+To ensure strict modularity and prevent the test suite from requiring a real MongoDB connection, we implemented a robust **Dependency Injection (DI)** testing architecture.
+
+### 7.1 Interface Segregation
+The `product_handler.go` natively accepted a literal `mongo.Client`. We refactored this by introducing a `ProductRepository` interface:
+```go
+type ProductRepository interface {
+	GetProducts(ctx context.Context, filter interface{}, findOptions *options.FindOptions) (*[]models.Product, error)
+	CreateProduct(ctx context.Context, product *models.Product) error
+}
+```
+
+### 7.2 testify/mock Implementation
+Using the popular `testify/mock` framework, we created a `MockRepository` that intercepts DB calls and returns synthetic `models.Product` definitions.
+
+### 7.3 Unit Test Coverage
+We employ the `net/http/httptest` package to simulate HTTP requests against the Gin router natively:
+*   **GetProducts (`GET /api/products`)**: Tested to ensure pagination (`page`, `limit`) and smart search queries correctly generate the BSON filters without panicking.
+*   **CreateProduct (`POST /api/products`)**: Tested to guarantee that the `X-User-Role: ADMIN` header is respected, returning `403 Forbidden` if missing or invalid, and `201 Created` upon successful DB mocking.

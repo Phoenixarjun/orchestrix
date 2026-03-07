@@ -13,6 +13,27 @@ import (
 	"go.mongodb.org/mongo-driver/mongo"
 )
 
+// --- Dependency Injection Seam ---
+// This allows us to mock the database layer during testing.
+type ProductRepository interface {
+	CreateProduct(product *models.Product) error
+	GetProducts(filter bson.M, page int64, limit int64) ([]models.Product, error)
+	GetProductByID(id string) (*models.Product, error)
+	UpdateProduct(id string, updatedData *models.Product) error
+	DeleteProduct(id string) error
+}
+
+type mongoRepo struct{}
+
+func (m *mongoRepo) CreateProduct(p *models.Product) error { return repository.CreateProduct(p) }
+func (m *mongoRepo) GetProducts(f bson.M, p int64, l int64) ([]models.Product, error) { return repository.GetProducts(f, p, l) }
+func (m *mongoRepo) GetProductByID(id string) (*models.Product, error) { return repository.GetProductByID(id) }
+func (m *mongoRepo) UpdateProduct(id string, p *models.Product) error { return repository.UpdateProduct(id, p) }
+func (m *mongoRepo) DeleteProduct(id string) error { return repository.DeleteProduct(id) }
+
+// Repo is the package-level repository instance, default to real DB.
+var Repo ProductRepository = &mongoRepo{}
+
 // POST /api/products
 func CreateProduct(c *gin.Context) {
 	var product models.Product
@@ -24,7 +45,7 @@ func CreateProduct(c *gin.Context) {
 	}
 
 	// Call the Database layer
-	if err := repository.CreateProduct(&product); err != nil {
+	if err := Repo.CreateProduct(&product); err != nil {
 		// --- NEW: Check if the error is a MongoDB Duplicate Key Error ---
 		if mongo.IsDuplicateKeyError(err) {
 			c.JSON(http.StatusConflict, gin.H{"error": "A product with this name already exists"})
@@ -100,7 +121,7 @@ func GetProducts(c *gin.Context) {
 	}
 
 	// Pass page and limit to the repository
-	products, err := repository.GetProducts(filter, page, limit)
+	products, err := Repo.GetProducts(filter, page, limit)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch products"})
 		return
@@ -114,7 +135,7 @@ func GetProductByID(c *gin.Context) {
 	// Grab the ":id" parameter from the URL
 	id := c.Param("id")
 
-	product, err := repository.GetProductByID(id)
+	product, err := Repo.GetProductByID(id)
 	if err != nil {
 		// New: Handle Invalid ObjectID Hex length specifically
 		if err == primitive.ErrInvalidHex {
@@ -140,7 +161,7 @@ func UpdateProduct(c *gin.Context) {
 		return
 	}
 
-	if err := repository.UpdateProduct(id, &product); err != nil {
+	if err := Repo.UpdateProduct(id, &product); err != nil {
 		// New: Handle Invalid ObjectID format
 		if err == primitive.ErrInvalidHex {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid Product ID format"})
@@ -158,7 +179,7 @@ func UpdateProduct(c *gin.Context) {
 func DeleteProduct(c *gin.Context) {
 	id := c.Param("id")
 
-	if err := repository.DeleteProduct(id); err != nil {
+	if err := Repo.DeleteProduct(id); err != nil {
 		// New: Handle Invalid ObjectID format
 		if err == primitive.ErrInvalidHex {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid Product ID format"})
