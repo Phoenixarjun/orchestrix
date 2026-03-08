@@ -82,6 +82,26 @@ services:
       retries: 5
 
   # ----------------------------------------
+  # 4.5 User DB (For User Profile Service)
+  # ----------------------------------------
+  postgres-user:
+    image: postgres:16-alpine
+    container_name: orchestrix-db-user
+    environment:
+      POSTGRES_USER: user_profile_admin
+      POSTGRES_PASSWORD: user_profile_password
+      POSTGRES_DB: user_db
+    ports:
+      - "5436:5432" # Mapped to 5436 on your laptop
+    volumes:
+      - pg_user_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U user_profile_admin -d user_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ----------------------------------------
   # 5. In-Memory Cache (Valkey)
   # ----------------------------------------
   valkey:
@@ -131,5 +151,6 @@ volumes:
   pg_saga_data:
   pg_payment_data:
   pg_auth_data:
+  pg_user_data:
   valkey_data:
   redpanda_data:
