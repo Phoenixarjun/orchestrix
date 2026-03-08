@@ -1,0 +1,18 @@
+server:
+  port: 8083 # Unique port for User Service
+
+spring:
+  application:
+    name: user-service
+  datasource:
+    url: jdbc:postgresql://localhost:5436/user_db
+    username: user_profile_admin
+    password: user_profile_password
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update # Automatically creates our tables for now
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
