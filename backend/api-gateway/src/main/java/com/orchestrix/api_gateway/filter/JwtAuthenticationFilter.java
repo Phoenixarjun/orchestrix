@@ -28,10 +28,13 @@ public class JwtAuthenticationFilter implements GlobalFilter {
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
-        
-        // 1. ZERO TRUST: Strip out any fake "X-User-Role" headers sent by hackers
+
+        // 1. ZERO TRUST: Strip out fake "X-User-Role" AND "X-User-Id" headers sent by hackers
         ServerWebExchange mutatedExchange = exchange.mutate()
-                .request(r -> r.headers(headers -> headers.remove("X-User-Role")))
+                .request(r -> r.headers(headers -> {
+                    headers.remove("X-User-Role");
+                    headers.remove("X-User-Id"); // <-- Added this!
+                }))
                 .build();
 
         // 2. Check if the user sent a JWT token
@@ -39,26 +42,31 @@ public class JwtAuthenticationFilter implements GlobalFilter {
 
         if (authHeader != null && authHeader.startsWith("Bearer ")) {
             String token = authHeader.substring(7);
-            
+
             try {
-                // 3. Cryptographically verify the token hasn't been tampered with
+                // 3. Cryptographically verify the token
                 Claims claims = Jwts.parser()
                         .verifyWith(getSigningKey())
                         .build()
                         .parseSignedClaims(token)
                         .getPayload();
 
-                // 4. Extract the role (assuming you saved it as 'role' in the Auth Service)
-                // If it's missing, default to a standard USER
+                // 4. Extract Role and Subject (User ID)
+                String userId = claims.getSubject(); // <-- Extracted the UUID!
                 String role = claims.get("role", String.class);
                 if (role == null) {
-                    role = "USER"; 
+                    role = "USER";
                 }
 
-                // 5. Inject the REAL, verified role into the header for the Go Service
+                // 5. Inject the REAL, verified headers for downstream microservices
                 String finalRole = role;
                 mutatedExchange = mutatedExchange.mutate()
-                        .request(r -> r.header("X-User-Role", finalRole))
+                        .request(r -> r.headers(headers -> {
+                            headers.add("X-User-Role", finalRole);
+                            if (userId != null) {
+                                headers.add("X-User-Id", userId); // <-- Injected the User ID!
+                            }
+                        }))
                         .build();
 
             } catch (io.jsonwebtoken.ExpiredJwtException e) {
@@ -71,13 +79,12 @@ public class JwtAuthenticationFilter implements GlobalFilter {
                 return mutatedExchange.getResponse().setComplete();
             } catch (Exception e) {
                 log.error("JWT Verification failed - Unhandled Error: {}", e.getMessage());
-                // If the token is fake or unparseable, kick them out instantly!
                 mutatedExchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
                 return mutatedExchange.getResponse().setComplete();
             }
         }
 
-        // 6. Forward the safe, verified request downstream (to Go or Java Auth)
+        // 6. Forward the safe, verified request downstream
         return chain.filter(mutatedExchange);
     }
 
