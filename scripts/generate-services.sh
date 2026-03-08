@@ -7,6 +7,13 @@ generate_service() {
   NAME=$1
   DEPS=$2
 
+  # SAFETY CHECK: If the folder exists, skip it so we don't delete your code!
+  if [ -d "${NAME}" ]; then
+    echo "⚠️  Directory '${NAME}' already exists. Skipping generation to protect your code."
+    echo "---------------------------------------"
+    return
+  fi
+
   echo "Generating ${NAME}..."
 
   curl -s -L -w "%{http_code}" \
@@ -25,7 +32,6 @@ generate_service() {
 
   if [ "$STATUS" != "200" ]; then
     echo "Failed to generate ${NAME}. HTTP status: $STATUS"
-    echo "Response:"
     cat "${NAME}.zip"
     exit 1
   fi
@@ -35,24 +41,24 @@ generate_service() {
     rm "${NAME}.zip"
   else
     echo "Downloaded file for ${NAME} is not a valid zip."
-    cat "${NAME}.zip"
     exit 1
   fi
 
-  echo "${NAME} generated successfully."
+  echo "✅ ${NAME} generated successfully."
   echo "---------------------------------------"
 }
 
-mkdir -p backend
+cd ..
 cd backend
 
+# Existing Services (Will be skipped automatically by the safety check)
 generate_service "api-gateway" "cloud-gateway,actuator"
-
 generate_service "auth-service" "web,security,data-jpa,postgresql,actuator,validation"
-
 generate_service "order-intake" "web,data-jpa,postgresql,kafka,data-redis,actuator,validation"
-
 generate_service "saga-orchestrator" "data-jpa,postgresql,kafka,actuator"
 
+# NEW: User Profile Service
+generate_service "user-service" "web,data-jpa,postgresql,actuator,validation"
+
 cd ..
-echo "All services generated successfully."
+echo "🎉 All services checked/generated successfully."

@@ -8,21 +8,22 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class GatewayConfig {
 
-    public GatewayConfig() {
-    }
-
     @Bean
     public RouteLocator gatewayRoutes(RouteLocatorBuilder builder) {
         return builder.routes()
                 // Public route - Auth Service
                 .route("auth-service", r -> r.path("/api/auth/**")
                         .uri("http://localhost:9001"))
-                
-                // Discovery Service - Public Route
+
+                // Discovery Service - Public/Admin Route
                 .route("discovery-service", r -> r.path("/api/products/**")
                         .uri("http://localhost:9002"))
-                
-                // Protected route example - Order Service
+
+                // NEW: User Profile Service Route
+                .route("user-service", r -> r.path("/api/users/**")
+                        .uri("http://localhost:8083"))
+
+                // Protected route example - Order Service (For later)
                 .route("order-service", r -> r.path("/api/orders/**")
                         .uri("http://localhost:9002"))
                 .build();
