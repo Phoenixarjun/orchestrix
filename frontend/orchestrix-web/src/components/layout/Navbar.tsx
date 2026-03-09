@@ -2,22 +2,50 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { Search, ShoppingCart, User, Menu, Moon, Sun } from "lucide-react";
+import { Search, ShoppingCart, User, Menu, Moon, Sun, LogOut, Settings } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useEffect, useState } from "react";
 import { SearchBar } from "@/components/navigation/SearchBar";
+import { useAuthHydration } from "@/features/auth/store/authStore";
+import { getProfile } from "@/features/profile/api/profile";
+import { Button } from "@/components/ui/Button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 export function Navbar() {
   const { theme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const { isHydrated, isAuthenticated, user, logout, token, profileImageUrl, setProfileImageUrl } = useAuthHydration();
+  const [isLoadingProfile, setIsLoadingProfile] = useState(false);
 
   useEffect(() => {
     setMounted(true);
   }, []);
 
+  // Fetch full profile when user authenticates to get profileImageUrl
+  useEffect(() => {
+    if (isHydrated && isAuthenticated && token && !profileImageUrl) {
+      setIsLoadingProfile(true);
+      getProfile(token).then((result) => {
+        if (result.success && result.data.profileImageUrl) {
+          setProfileImageUrl(result.data.profileImageUrl);
+        }
+        setIsLoadingProfile(false);
+      });
+    }
+  }, [isHydrated, isAuthenticated, token, profileImageUrl, setProfileImageUrl]);
+
   return (
-    <header className="sticky top-0 z-50 w-full border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+    <header className="sticky top-0 z-50 w-full border-b border-border bg-background">
       <div className="container mx-auto px-4 py-3 sm:py-4 min-h-[4.5rem] flex items-center justify-between gap-4">
         {/* Left: Mobile Menu & Logo */}
         <div className="flex items-center gap-2 md:gap-4 shrink-0">
@@ -46,9 +74,11 @@ export function Navbar() {
         </div>
 
         {/* Center: Search (Hidden on Mobile) */}
-        <div className="hidden md:flex flex-1 max-w-2xl px-4 lg:px-8">
-          <SearchBar />
-        </div>
+        {isHydrated && isAuthenticated && (
+          <div className="hidden md:flex flex-1 max-w-2xl px-4 lg:px-8">
+            <SearchBar />
+          </div>
+        )}
 
         {/* Right: Actions */}
         <div className="flex items-center gap-2 md:gap-4">
@@ -62,14 +92,78 @@ export function Navbar() {
             </button>
           )}
           
-          <Link href="/cart" className="relative p-2 rounded-md hover:bg-muted text-foreground">
-            <ShoppingCart className="h-5 w-5" />
-            <span className="absolute top-1 right-1 h-2 w-2 rounded-full bg-brand-accent animate-pulse" />
-          </Link>
+          {isHydrated && isAuthenticated && (
+            <Link href="/cart" className="relative p-2 rounded-md hover:bg-muted text-foreground">
+              <ShoppingCart className="h-5 w-5" />
+              <span className="absolute top-1 right-1 h-2 w-2 rounded-full bg-brand-accent animate-pulse" />
+            </Link>
+          )}
           
-          <Link href="/auth/login" className="p-2 rounded-md hover:bg-muted hidden sm:flex text-foreground">
-            <User className="h-5 w-5" />
-          </Link>
+          {/* AUTHENTICATION UI */}
+          {!isHydrated ? (
+            <Skeleton className="h-8 w-8 rounded-full" />
+          ) : isAuthenticated ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" className="relative h-8 w-8 rounded-full">
+                  <Avatar className="h-8 w-8">
+                    <AvatarImage src={profileImageUrl || ""} alt={user?.email || "User"} />
+                    <AvatarFallback className="bg-brand-primary text-primary-foreground">
+                      {user?.email?.charAt(0).toUpperCase() || "U"}
+                    </AvatarFallback>
+                  </Avatar>
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent className="w-56 p-2 rounded-xl shadow-lg border-border" align="end" forceMount>
+                <DropdownMenuLabel className="font-normal p-3">
+                  <div className="flex flex-col space-y-1.5">
+                    <p className="text-sm font-semibold leading-none text-foreground">Account</p>
+                    <p className="text-xs leading-none text-muted-foreground">
+                      {user?.email}
+                    </p>
+                  </div>
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem asChild className="p-3 cursor-pointer rounded-md transition-colors hover:bg-muted focus:bg-muted">
+                  <Link href="/profile">
+                    <User className="mr-3 h-4 w-4 text-muted-foreground" />
+                    <span className="font-medium">My Profile</span>
+                  </Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild className="p-3 cursor-pointer rounded-md transition-colors hover:bg-muted focus:bg-muted">
+                  <Link href="/orders">
+                     <ShoppingCart className="mr-3 h-4 w-4 text-muted-foreground" />
+                    <span className="font-medium">Orders</span>
+                  </Link>
+                </DropdownMenuItem>
+                {user?.role === 'ROLE_ADMIN' && (
+                  <DropdownMenuItem asChild className="p-3 cursor-pointer rounded-md transition-colors hover:bg-muted focus:bg-muted">
+                    <Link href="/admin/dashboard">
+                      <Settings className="mr-3 h-4 w-4 text-muted-foreground" />
+                      <span className="font-medium">Admin Dashboard</span>
+                    </Link>
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuSeparator className="my-1" />
+                <DropdownMenuItem onClick={() => {
+                  logout();
+                  window.location.href = '/login';
+                }} className="p-3 cursor-pointer rounded-md text-status-error focus:text-status-error focus:bg-status-error/10 hover:bg-status-error/10 transition-colors">
+                  <LogOut className="mr-3 h-4 w-4" />
+                  <span className="font-medium">Log out</span>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : (
+            <div className="hidden sm:flex items-center gap-2">
+              <Button asChild variant="ghost" size="sm">
+                <Link href="/login">Sign In</Link>
+              </Button>
+              <Button asChild size="sm" className="bg-brand-primary hover:bg-brand-primary/90 text-primary-foreground">
+                <Link href="/register">Register</Link>
+              </Button>
+            </div>
+          )}
         </div>
       </div>
 

@@ -4,6 +4,8 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useAuthStore } from '@/features/auth/store/authStore';
 import { Eye, EyeOff, UserPlus } from 'lucide-react';
 import { registerSchema, type RegisterFormData } from '@/lib/schema/auth.schema';
 import { registerAction } from '@/lib/api/auth';
@@ -12,6 +14,8 @@ import { Button } from '@/components/ui/Button';
 import { PasswordStrengthMeter } from '@/components/auth/PasswordStrengthMeter';
 
 export function RegisterForm() {
+  const router = useRouter();
+  const setAuth = useAuthStore((state) => state.setAuth);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
@@ -34,6 +38,10 @@ export function RegisterForm() {
     const result = await registerAction(data);
     if (result && !result.success) {
       setServerError(result.message);
+    } else if (result && result.success) {
+      // Save token in Zustand for the Navbar UI to update
+      setAuth(result.token);
+      router.push('/');
     }
   };
 
@@ -138,11 +146,11 @@ export function RegisterForm() {
       {/* Terms notice */}
       <p className="text-xs text-text-muted">
         By creating an account, you agree to our{' '}
-        <Link href="/terms" className="text-accent hover:underline">
+        <Link href="/terms" className="text-brand-primary dark:text-brand-accent hover:underline">
           Terms of Service
         </Link>{' '}
         and{' '}
-        <Link href="/privacy" className="text-accent hover:underline">
+        <Link href="/privacy" className="text-brand-primary dark:text-brand-accent hover:underline">
           Privacy Policy
         </Link>
         .
@@ -165,7 +173,7 @@ export function RegisterForm() {
         Already have an account?{' '}
         <Link
           href="/login"
-          className="font-medium text-accent hover:underline transition-colors"
+          className="font-medium text-brand-primary dark:text-brand-accent hover:underline transition-colors"
         >
           Sign in
         </Link>

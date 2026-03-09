@@ -8,7 +8,7 @@ import { authResponseSchema } from '@/lib/schema/auth.schema';
 
 // Must be the full absolute URL to the API Gateway — never a relative path.
 // A relative path like '/api/auth/...' would resolve to the Next.js server, not Spring Boot.
-const API_URL = process.env.NEXT_PUBLIC_API_GATEWAY_URL ?? 'http://localhost:8080';
+const API_URL = process.env.NEXT_PUBLIC_API_GATEWAY_URL ?? 'http://localhost:8000';
 
 const COOKIE_NAME = 'orchestrix_token';
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 7; // 7 days in seconds
@@ -33,7 +33,7 @@ export async function clearAuthCookie(): Promise<void> {
 
 // ── Shared types ──────────────────────────────────────────────────────────────
 export type AuthActionResult =
-  | { success: true }
+  | { success: true; token: string; role: string }
   | { success: false; message: string };
 
 // ── Login Server Action ───────────────────────────────────────────────────────
@@ -69,13 +69,8 @@ export async function loginAction(data: LoginFormData): Promise<AuthActionResult
 
     await setAuthCookie(parsed.data.token);
 
-    // Role-based post-login redirect (AGENT.md §4.3)
-    const redirectMap: Record<string, string> = {
-      ROLE_ADMIN: '/admin/dashboard',
-      ROLE_BPO: '/bpo/dashboard',
-      ROLE_CUSTOMER: '/',
-    };
-    redirect(redirectMap[parsed.data.role] ?? '/');
+    // Return the token to the client so Zustand can sync it
+    return { success: true, token: parsed.data.token, role: parsed.data.role };
 
   } catch (error: unknown) {
     // In Next.js 15, redirect() throws a special internal error that must re-propagate.
@@ -121,8 +116,8 @@ export async function registerAction(data: RegisterFormData): Promise<AuthAction
 
     await setAuthCookie(parsed.data.token);
 
-    // New users are always ROLE_CUSTOMER → redirect to storefront
-    redirect('/');
+    // Return the token to the client so Zustand can sync it
+    return { success: true, token: parsed.data.token, role: parsed.data.role };
 
   } catch (error: unknown) {
     if (isRedirectError(error)) throw error;
