@@ -4,6 +4,8 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useAuthStore } from '@/features/auth/store/authStore';
 import { Eye, EyeOff, LogIn } from 'lucide-react';
 import { loginSchema, type LoginFormData } from '@/lib/schema/auth.schema';
 import { loginAction } from '@/lib/api/auth';
@@ -11,6 +13,8 @@ import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 
 export function LoginForm() {
+  const router = useRouter();
+  const setAuth = useAuthStore((state) => state.setAuth);
   const [showPassword, setShowPassword] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
 
@@ -25,9 +29,20 @@ export function LoginForm() {
   const onSubmit = async (data: LoginFormData) => {
     setServerError(null);
     const result = await loginAction(data);
-    // loginAction redirects on success, so we only reach here on failure
+    
     if (result && !result.success) {
       setServerError(result.message);
+    } else if (result && result.success) {
+      // Save token in Zustand for the Navbar UI to update
+      setAuth(result.token);
+      
+      // Role-based post-login redirect
+      const redirectMap: Record<string, string> = {
+        ROLE_ADMIN: '/admin/dashboard',
+        ROLE_BPO: '/bpo/dashboard',
+        ROLE_CUSTOMER: '/',
+      };
+      router.push(redirectMap[result.role] ?? '/');
     }
   };
 
@@ -104,7 +119,7 @@ export function LoginForm() {
       <div className="flex justify-end">
         <Link
           href="/forgot-password"
-          className="text-xs text-accent hover:underline transition-colors"
+          className="text-xs text-brand-primary dark:text-brand-accent hover:underline transition-colors"
         >
           Forgot password?
         </Link>
@@ -127,7 +142,7 @@ export function LoginForm() {
         Don&apos;t have an account?{' '}
         <Link
           href="/register"
-          className="font-medium text-accent hover:underline transition-colors"
+          className="font-medium text-brand-primary dark:text-brand-accent hover:underline transition-colors"
         >
           Create one
         </Link>
