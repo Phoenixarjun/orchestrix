@@ -6,7 +6,7 @@ import axios from 'axios';
  * Interceptors centralize auth header injection and error normalization.
  */
 const apiClient = axios.create({
-  baseURL: process.env.NEXT_PUBLIC_API_GATEWAY_URL ?? 'http://localhost:8080',
+  baseURL: process.env.NEXT_PUBLIC_API_GATEWAY_URL ?? 'http://localhost:8000',
   headers: {
     'Content-Type': 'application/json',
   },
