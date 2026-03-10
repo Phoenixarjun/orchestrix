@@ -481,6 +481,18 @@ if (selectedCategories.length > 0) {
 **Purpose:**
 Deep-dive product view with high-resolution images, detailed descriptions, pricing, and purchase CTAs.
 
+### 4.3 Admin Catalog (Pagination Engine)
+
+**File:** `src/features/admin/components/AdminProductsView.tsx`
+
+**Purpose:**
+A high-density administrative table capable of iterating safely over thousands of items using discrete numeric navigation rather than infinite scroll. 
+
+**Pagination Architecture:**
+- **Ellipsis Pre-computation:** Implemented intelligent `O(1)` page range calculation showing adjacent pages (`1, ... 4, 5, 6, ... 16`) to minimize screen real estate.
+- **Header Metadata Parsing:** Typescript API extractors intelligently grab `res.headers.get("X-Total-Count")` sent by the API Gateway to calculate absolute maximum pages without eagerly buffering all data.
+- **Relative Routing Hardening:** Solved router namespace collisions where row-click paths resolved to implicit relative URLs (e.g. `/admin/products/undefined -> 404`). Fixed to resolve correctly to the standard public PDP using absolute pathing (`/products/[id]`).
+
 **Architecture:**
 
 ```

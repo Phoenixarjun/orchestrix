@@ -1,5 +1,6 @@
 package com.orchestrix.user_service.application.dto;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -18,5 +19,7 @@ public class AddressDto {
     private String state;
     private String zipCode;
     private String country;
+
+    @JsonProperty("isDefault")
     private boolean isDefault;
 }
