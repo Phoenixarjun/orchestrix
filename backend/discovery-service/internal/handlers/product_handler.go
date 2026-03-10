@@ -18,6 +18,7 @@ import (
 type ProductRepository interface {
 	CreateProduct(product *models.Product) error
 	GetProducts(filter bson.M, page int64, limit int64) ([]models.Product, error)
+	CountProducts(filter bson.M) (int64, error)
 	GetProductByID(id string) (*models.Product, error)
 	UpdateProduct(id string, updatedData *models.Product) error
 	DeleteProduct(id string) error
@@ -27,6 +28,7 @@ type mongoRepo struct{}
 
 func (m *mongoRepo) CreateProduct(p *models.Product) error { return repository.CreateProduct(p) }
 func (m *mongoRepo) GetProducts(f bson.M, p int64, l int64) ([]models.Product, error) { return repository.GetProducts(f, p, l) }
+func (m *mongoRepo) CountProducts(f bson.M) (int64, error) { return repository.CountProducts(f) }
 func (m *mongoRepo) GetProductByID(id string) (*models.Product, error) { return repository.GetProductByID(id) }
 func (m *mongoRepo) UpdateProduct(id string, p *models.Product) error { return repository.UpdateProduct(id, p) }
 func (m *mongoRepo) DeleteProduct(id string) error { return repository.DeleteProduct(id) }
@@ -126,6 +128,17 @@ func GetProducts(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch products"})
 		return
 	}
+
+	// Count total products for pagination
+	totalCount, err := Repo.CountProducts(filter)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to count products"})
+		return
+	}
+
+	// Make sure frontend can access this header
+	c.Header("Access-Control-Expose-Headers", "X-Total-Count")
+	c.Header("X-Total-Count", strconv.FormatInt(totalCount, 10))
 
 	c.JSON(http.StatusOK, products)
 }

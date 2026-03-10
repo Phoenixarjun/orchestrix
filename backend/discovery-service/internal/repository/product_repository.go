@@ -72,8 +72,8 @@ func GetProducts(filter bson.M, page int64, limit int64) ([]models.Product, erro
 	findOptions := options.Find()
 	findOptions.SetSkip(skip)
 	findOptions.SetLimit(limit)
-	// Sort by newest first (-1 means descending)
-	findOptions.SetSort(bson.D{{Key: "created_at", Value: -1}})
+	// Sort by newest first (-1 means descending), then _id for deterministic pagination
+	findOptions.SetSort(bson.D{{Key: "created_at", Value: -1}, {Key: "_id", Value: 1}})
 
 	// Pass the options into the Find query
 	cursor, err := getCollection().Find(ctx, filter, findOptions)
@@ -91,6 +91,19 @@ func GetProducts(filter bson.M, page int64, limit int64) ([]models.Product, erro
 	}
 
 	return products, nil
+}
+
+// 2.5 Count Products (With Filters)
+func CountProducts(filter bson.M) (int64, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	count, err := getCollection().CountDocuments(ctx, filter)
+	if err != nil {
+		return 0, err
+	}
+
+	return count, nil
 }
 
 // 3. Get a Single Product by ID
