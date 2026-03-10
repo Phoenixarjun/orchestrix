@@ -52,6 +52,9 @@ public class GatewayConfig {
         // Allow credentials (necessary if we ever use cookies, good practice)
         corsConfig.setAllowCredentials(true);
 
+        // Expose custom headers to the browser
+        corsConfig.setExposedHeaders(List.of("X-Total-Count"));
+
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         // Apply this CORS policy to all routes (/**)
         source.registerCorsConfiguration("/**", corsConfig);

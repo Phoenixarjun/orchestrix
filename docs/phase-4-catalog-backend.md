@@ -66,6 +66,11 @@ To ensure the backend system is production-ready, highly resilient, and adheres 
 ### Java API Gateway Hardening
 *   **Reactive Exception Handling:** In the reactive WebFlux layer (`JwtAuthenticationFilter.java`), massive Java stack traces associated with invalid JWT parsing were explicitly suppressed. Instead of allowing exceptions to crash the WebFlux mono chain—potentially leaking internal cryptographic dependencies—we implemented strict exception catching (`ExpiredJwtException`, `SignatureException`, `MalformedJwtException`).
 *   **Quiet & Secure Rejections:** The filter now handles these cryptographic violations with standard `log.warn() / log.error()` SLF4j outputs, cleanly halting the ServerWebExchange filter chain mapping, and instantly terminating the request with a sanitized `401 Unauthorized` body.
+*   **CORS Metadata Exposure:** Enabled explicit exposure of custom pagination metadata via `.exposedHeaders("X-Total-Count")` in `CorsConfig.java` and `GatewayConfig.java` to prevent WebKit browsers from silently stripping the header required by the Next.js admin portal.
+
+### Go Content Pagination Hardening
+*   **Deterministic MongoDB Sorting:** Discovered that pure date-based sorting (`created_at`) leads to pagination duplicate-shifting when items are seeded synchronously. Upgraded the `bson.D` sort layer in `product_repository.go` to sort deterministically via `created_at` AND the unique `_id` field (`{Key: "_id", Value: 1}`).
+*   **Total Count Pre-Calculation:** Refactored `GetProducts` handler to execute a fast underlying count query, exposing true `total` values to Next.js clients via the `X-Total-Count` HTTP response header without breaking the internal `[]Product` JSON representation schema expected by other microservices.
 
 ---
 
