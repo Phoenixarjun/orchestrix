@@ -30,6 +30,11 @@ func (m *MockRepository) GetProducts(filter bson.M, page int64, limit int64) ([]
 	return args.Get(0).([]models.Product), args.Error(1)
 }
 
+func (m *MockRepository) CountProducts(filter bson.M) (int64, error) {
+	args := m.Called(filter)
+	return args.Get(0).(int64), args.Error(1)
+}
+
 func (m *MockRepository) GetProductByID(id string) (*models.Product, error) {
 	args := m.Called(id)
 	if args.Get(0) != nil {
@@ -75,6 +80,7 @@ func TestGetProducts(t *testing.T) {
 	mockRepo := new(MockRepository)
 	mockRepo.On("GetProducts", mock.Anything, int64(2), int64(5)).Return([]models.Product{}, nil)
 	mockRepo.On("GetProducts", mock.Anything, int64(1), int64(10)).Return([]models.Product{}, nil)
+	mockRepo.On("CountProducts", mock.Anything).Return(int64(0), nil)
 	handlers.Repo = mockRepo
 
 	t.Run("Returns 200 OK and validates pagination", func(t *testing.T) {

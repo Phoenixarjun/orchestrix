@@ -38,7 +38,7 @@ export function LoginForm() {
       
       // Role-based post-login redirect
       const redirectMap: Record<string, string> = {
-        ROLE_ADMIN: '/admin/dashboard',
+        ROLE_ADMIN: '/admin',
         ROLE_BPO: '/bpo/dashboard',
         ROLE_CUSTOMER: '/',
       };

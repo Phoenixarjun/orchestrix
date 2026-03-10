@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { Search, ShoppingCart, User, Menu, Moon, Sun, LogOut, Settings } from "lucide-react";
+import { Search, ShoppingCart, User, Menu, Moon, Sun, LogOut, ShieldCheck } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useEffect, useState } from "react";
 import { SearchBar } from "@/components/navigation/SearchBar";
@@ -137,12 +137,20 @@ export function Navbar() {
                   </Link>
                 </DropdownMenuItem>
                 {user?.role === 'ROLE_ADMIN' && (
-                  <DropdownMenuItem asChild className="p-3 cursor-pointer rounded-md transition-colors hover:bg-muted focus:bg-muted">
-                    <Link href="/admin/dashboard">
-                      <Settings className="mr-3 h-4 w-4 text-muted-foreground" />
-                      <span className="font-medium">Admin Dashboard</span>
-                    </Link>
-                  </DropdownMenuItem>
+                  <>
+                    <DropdownMenuSeparator className="my-1" />
+                    <DropdownMenuItem asChild className="p-3 cursor-pointer rounded-md transition-colors hover:bg-brand-accent/10 focus:bg-brand-accent/10">
+                      <Link href="/admin" className="flex items-center justify-between w-full">
+                        <div className="flex items-center">
+                          <ShieldCheck className="mr-3 h-4 w-4 text-brand-accent" />
+                          <span className="font-semibold text-brand-accent">Admin Panel</span>
+                        </div>
+                        <span className="text-[10px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded bg-brand-accent/15 text-brand-accent">
+                          Admin
+                        </span>
+                      </Link>
+                    </DropdownMenuItem>
+                  </>
                 )}
                 <DropdownMenuSeparator className="my-1" />
                 <DropdownMenuItem onClick={() => {
@@ -175,6 +183,22 @@ export function Navbar() {
             <Link href="/products?category=Fashion" className="text-sm font-medium transition-colors text-foreground hover:text-primary">Fashion</Link>
             <Link href="/products?category=Home%20%26%20Garden" className="text-sm font-medium transition-colors text-foreground hover:text-primary">Home & Garden</Link>
             <Link href="/products?category=Gaming" className="text-sm font-medium transition-colors text-foreground hover:text-primary">Gaming</Link>
+            {isAuthenticated && user?.role === 'ROLE_ADMIN' && (
+              <>
+                <div className="border-t border-border pt-2" />
+                <Link
+                  href="/admin"
+                  className="flex items-center gap-2 text-sm font-semibold text-brand-accent transition-colors"
+                  onClick={() => setIsMobileMenuOpen(false)}
+                >
+                  <ShieldCheck className="h-4 w-4" />
+                  Admin Panel
+                  <span className="ml-auto text-[10px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded bg-brand-accent/15">
+                    Admin
+                  </span>
+                </Link>
+              </>
+            )}
           </nav>
         </div>
       )}
