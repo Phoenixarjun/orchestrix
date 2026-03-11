@@ -12,6 +12,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/joho/godotenv"
 	"github.com/orchestrix/discovery-service/internal/handlers"
+	"github.com/orchestrix/discovery-service/internal/messaging"
 	"github.com/orchestrix/discovery-service/pkg/db"
 )
 
@@ -27,8 +28,23 @@ func main() {
 		port = "9002"
 	}
 
+	// 3. Connect to Databases (MongoDB & Valkey)
 	db.ConnectDB()
+	db.ConnectRedis()
 
+	// 4. Initialize Kafka / Redpanda Producer
+	kafkaBroker := os.Getenv("KAFKA_BROKER")
+	if kafkaBroker == "" {
+		kafkaBroker = "localhost:9092" // Default for local docker-compose
+	}
+	
+	kafkaProducer := messaging.NewKafkaProducer(kafkaBroker, "product-events")
+	
+	// Inject the producer and cache client into our handlers
+	handlers.Producer = kafkaProducer
+	handlers.InitCache() // Initializes the Redis interface
+
+	// 5. Setup Gin Router
 	router := gin.Default()
 
 	router.GET("/health", func(c *gin.Context) {
@@ -42,7 +58,6 @@ func main() {
 		api.GET("/:id", handlers.GetProductByID)
 
 		// PROTECTED ROUTES (Admin & BPO Operations)
-		// We pass the RequireRole middleware BEFORE the actual handler
 		adminOnly := api.Group("")
 		adminOnly.Use(handlers.RequireRole("ADMIN"))
 		{
@@ -52,7 +67,7 @@ func main() {
 		}
 	}
 
-	// 3. Configure the HTTP Server
+	// 6. Configure the HTTP Server
 	srv := &http.Server{
 		Addr:    ":" + port,
 		Handler: router,
@@ -68,8 +83,6 @@ func main() {
 
 	// Wait for interrupt signal to gracefully shutdown the server with a 5-second timeout
 	quit := make(chan os.Signal, 1)
-	// kill (no param) default send syscanll.SIGTERM
-	// kill -2 is syscall.SIGINT
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
 	<-quit
 	log.Println("Shutting down Discovery Service...")
@@ -80,6 +93,14 @@ func main() {
 	
 	if err := srv.Shutdown(ctx); err != nil {
 		log.Fatalf("Server forced to shutdown: %v", err)
+	}
+
+	// Clean up Kafka & Redis connections
+	if err := kafkaProducer.Close(); err != nil {
+		log.Printf("Failed to close Kafka producer gracefully: %v", err)
+	}
+	if db.RedisClient != nil {
+		db.RedisClient.Close()
 	}
 
 	log.Println("Discovery Service gracefully stopped.")
