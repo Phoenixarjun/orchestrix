@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   # ----------------------------------------
   # 1. Order DB (For Order Intake Service)
@@ -32,7 +30,7 @@ services:
       POSTGRES_PASSWORD: saga_password
       POSTGRES_DB: saga_db
     ports:
-      - "5433:5432" # Mapped to 5433 on your laptop
+      - "5433:5432" 
     volumes:
       - pg_saga_data:/var/lib/postgresql/data
     healthcheck:
@@ -52,7 +50,7 @@ services:
       POSTGRES_PASSWORD: payment_password
       POSTGRES_DB: payment_db
     ports:
-      - "5434:5432" # Mapped to 5434 on your laptop
+      - "5434:5432" 
     volumes:
       - pg_payment_data:/var/lib/postgresql/data
     healthcheck:
@@ -72,7 +70,7 @@ services:
       POSTGRES_PASSWORD: auth_password
       POSTGRES_DB: auth_db
     ports:
-      - "5435:5432" # Mapped to 5435 on your laptop
+      - "5435:5432" 
     volumes:
       - pg_auth_data:/var/lib/postgresql/data
     healthcheck:
@@ -92,7 +90,7 @@ services:
       POSTGRES_PASSWORD: user_profile_password
       POSTGRES_DB: user_db
     ports:
-      - "5436:5432" # Mapped to 5436 on your laptop
+      - "5436:5432" 
     volumes:
       - pg_user_data:/var/lib/postgresql/data
     healthcheck:
@@ -125,6 +123,8 @@ services:
       - --mode dev-container
       - --smp 1
       - --memory 1G
+      - --kafka-addr internal://0.0.0.0:29092,external://0.0.0.0:9092
+      - --advertise-kafka-addr internal://orchestrix-redpanda:29092,external://localhost:9092
     ports:
       - "9092:9092"
       - "8081:8081"
@@ -142,10 +142,22 @@ services:
     ports:
       - "8080:8080"
     environment:
-      KAFKA_BROKERS: redpanda:9092
+      KAFKA_BROKERS: orchestrix-redpanda:29092 
     depends_on:
       - redpanda
 
+  # ----------------------------------------
+  # 8. Redis GUI (RedisInsight)
+  # ----------------------------------------
+  redisinsight:
+    image: redis/redisinsight:latest
+    container_name: orchestrix-redisinsight
+    ports:
+      - "5540:5540"
+    volumes:
+      - redisinsight_data:/data
+
+# ADDED THE MISSING REDISINSIGHT VOLUME HERE
 volumes:
   pg_order_data:
   pg_saga_data:
@@ -154,3 +166,4 @@ volumes:
   pg_user_data:
   valkey_data:
   redpanda_data:
+  redisinsight_data:
