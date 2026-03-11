@@ -1,0 +1,87 @@
+package messaging
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/segmentio/kafka-go"
+	"github.com/orchestrix/discovery-service/internal/domain"
+	"github.com/orchestrix/discovery-service/internal/models"
+)
+
+type KafkaProducer struct {
+	writer *kafka.Writer
+}
+
+// NewKafkaProducer initializes the connection to Redpanda/Kafka
+func NewKafkaProducer(brokerURL string, topic string) *KafkaProducer {
+	w := &kafka.Writer{
+		Addr:     kafka.TCP(brokerURL),
+		Topic:    topic,
+		Balancer: &kafka.LeastBytes{}, // FAANG best practice for load balancing messages
+		
+		// 🔥 PRODUCER RELIABILITY & IDEMPOTENCY SETTINGS 🔥
+		RequiredAcks:           kafka.RequireAll, // Wait for all replicas to acknowledge the write (No data loss)
+		MaxAttempts:            10,               // Retry up to 10 times on transient network failures
+		WriteTimeout:           10 * time.Second, // Prevent goroutine leaks if broker completely hangs
+		ReadTimeout:            10 * time.Second,
+		AllowAutoTopicCreation: false,            // Strict mode: Prevent accidental topic creation from typos
+	}
+
+	return &KafkaProducer{writer: w}
+}
+
+// PublishProductEvent converts the event to JSON and sends it asynchronously
+func (p *KafkaProducer) PublishProductEvent(eventType domain.EventType, product *models.Product) error {  
+	// 1. Construct the event with a unique EventID for Consumer-side Idempotency (Deduplication)
+	event := domain.ProductEvent{
+		EventID:   uuid.New().String(),
+		EventType: eventType,
+		Timestamp: time.Now().UTC(),
+		
+		ProductID: product.ID.Hex(),
+		Name:      product.Name,
+		Brand:     product.Brand,
+		Category:  product.Category,
+		Price:     product.Price,
+		InStock:   product.InStock,
+		ImageUrl:  product.ImageURL,
+	}
+
+	// 2. Convert to JSON bytes
+	eventBytes, err := json.Marshal(event)
+	if err != nil {
+		return fmt.Errorf("failed to marshal product event: %w", err)
+	}
+
+	// 3. Send it to Kafka in the background so we don't block the HTTP request
+	go func() {
+		// We use a context with a timeout so this goroutine doesn't live forever if Kafka dies
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+
+		err := p.writer.WriteMessages(ctx,
+			kafka.Message{
+				Key:   []byte(product.ID.Hex()), // Key ensures events for the same product go to the same partition (Order guarantee)
+				Value: eventBytes,
+			},
+		)
+		
+		if err != nil {
+			log.Printf("⚠️ Failed to publish %s event to Kafka: %v\n", eventType, err)
+		} else {
+			log.Printf("✅ Successfully published %s event for Product: %s\n", eventType, product.Name)
+		}
+	}()
+
+	return nil
+}
+
+// Close cleans up the connection when the app shuts down
+func (p *KafkaProducer) Close() error {
+	return p.writer.Close()
+}

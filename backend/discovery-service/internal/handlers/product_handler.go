@@ -1,20 +1,27 @@
 package handlers
 
 import (
+	"context"
+	"encoding/json"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/orchestrix/discovery-service/internal/domain"
 	"github.com/orchestrix/discovery-service/internal/models"
 	"github.com/orchestrix/discovery-service/internal/repository"
+	"github.com/orchestrix/discovery-service/pkg/db"
+	"github.com/redis/go-redis/v9"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
 )
 
-// --- Dependency Injection Seam ---
-// This allows us to mock the database layer during testing.
+// --- Dependency Injection Seams ---
+
 type ProductRepository interface {
 	CreateProduct(product *models.Product) error
 	GetProducts(filter bson.M, page int64, limit int64) ([]models.Product, error)
@@ -24,8 +31,18 @@ type ProductRepository interface {
 	DeleteProduct(id string) error
 }
 
-type mongoRepo struct{}
+type EventProducer interface {
+	PublishProductEvent(eventType domain.EventType, product *models.Product) error
+}
 
+// CacheRepository isolates Redis logic for easy testing
+type CacheRepository interface {
+	Get(ctx context.Context, key string) (string, error)
+	Set(ctx context.Context, key string, value interface{}, expiration time.Duration) error
+	Delete(ctx context.Context, key string) error
+}
+
+type mongoRepo struct{}
 func (m *mongoRepo) CreateProduct(p *models.Product) error { return repository.CreateProduct(p) }
 func (m *mongoRepo) GetProducts(f bson.M, p int64, l int64) ([]models.Product, error) { return repository.GetProducts(f, p, l) }
 func (m *mongoRepo) CountProducts(f bson.M) (int64, error) { return repository.CountProducts(f) }
@@ -33,43 +50,87 @@ func (m *mongoRepo) GetProductByID(id string) (*models.Product, error) { return 
 func (m *mongoRepo) UpdateProduct(id string, p *models.Product) error { return repository.UpdateProduct(id, p) }
 func (m *mongoRepo) DeleteProduct(id string) error { return repository.DeleteProduct(id) }
 
-// Repo is the package-level repository instance, default to real DB.
+type noOpProducer struct{}
+func (n *noOpProducer) PublishProductEvent(et domain.EventType, p *models.Product) error { return nil }
+
+type redisCache struct{ client *redis.Client }
+func (r *redisCache) Get(ctx context.Context, key string) (string, error) { return r.client.Get(ctx, key).Result() }
+func (r *redisCache) Set(ctx context.Context, key string, value interface{}, exp time.Duration) error {
+	bytes, _ := json.Marshal(value)
+	return r.client.Set(ctx, key, bytes, exp).Err()
+}
+func (r *redisCache) Delete(ctx context.Context, key string) error { return r.client.Del(ctx, key).Err() }
+
+type noOpCache struct{}
+func (n *noOpCache) Get(ctx context.Context, key string) (string, error) { return "", redis.Nil }
+func (n *noOpCache) Set(ctx context.Context, key string, value interface{}, exp time.Duration) error { return nil }
+func (n *noOpCache) Delete(ctx context.Context, key string) error { return nil }
+
 var Repo ProductRepository = &mongoRepo{}
+var Producer EventProducer = &noOpProducer{}
+var Cache CacheRepository = &noOpCache{} // Defaults to no-op if Redis is down
+
+// InitCache is called by main.go to inject the live Redis client
+func InitCache() {
+	if db.RedisClient != nil {
+		Cache = &redisCache{client: db.RedisClient}
+	}
+}
+
+// --- Wrapper Struct for Caching Paginated Results ---
+type PaginatedResponse struct {
+	Products   []models.Product `json:"products"`
+	TotalCount int64            `json:"totalCount"`
+}
 
 // POST /api/products
 func CreateProduct(c *gin.Context) {
 	var product models.Product
 
-	// BindJSON translates the incoming HTTP JSON into our Go Struct
 	if err := c.ShouldBindJSON(&product); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request payload: " + err.Error()})
 		return
 	}
 
-	// Call the Database layer
 	if err := Repo.CreateProduct(&product); err != nil {
-		// --- NEW: Check if the error is a MongoDB Duplicate Key Error ---
 		if mongo.IsDuplicateKeyError(err) {
 			c.JSON(http.StatusConflict, gin.H{"error": "A product with this name already exists"})
 			return
 		}
-		
-		// Otherwise, it's a generic server error
+		log.Printf("Failed to create product in DB: %v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create product"})
 		return
 	}
 
-	// Return 201 Created
+	_ = Producer.PublishProductEvent(domain.ProductCreated, &product)
 	c.JSON(http.StatusCreated, product)
 }
 
-
 // GET /api/products
 func GetProducts(c *gin.Context) {
-	// 1. Initialize an empty MongoDB filter
+	// 1. Generate a deterministic Cache Key based on the exact URL query string
+	cacheKey := "products:search:" + c.Request.URL.Query().Encode()
+	
+	// 2. Fast Cache Check (Timeout after 200ms so we don't block the user if Redis hangs)
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+
+	cachedData, err := Cache.Get(ctx, cacheKey)
+	if err == nil && cachedData != "" {
+		// CACHE HIT! Return immediately.
+		var response PaginatedResponse
+		_ = json.Unmarshal([]byte(cachedData), &response)
+		
+		c.Header("Access-Control-Expose-Headers", "X-Total-Count, X-Cache")
+		c.Header("X-Total-Count", strconv.FormatInt(response.TotalCount, 10))
+		c.Header("X-Cache", "HIT") // Tell the frontend it came from memory
+		c.JSON(http.StatusOK, response.Products)
+		return
+	}
+
+	// 3. CACHE MISS. Fallback to MongoDB Processing
 	filter := bson.M{}
 
-	// 2. Exact Match Filter: Category (e.g., ?category=Electronics,Fashion)
 	if category := c.Query("category"); category != "" {
 		categories := strings.Split(category, ",")
 		var regexCategories []primitive.Regex
@@ -79,7 +140,6 @@ func GetProducts(c *gin.Context) {
 		filter["category"] = bson.M{"$in": regexCategories}
 	}
 
-	// 3. Exact Match Filter: Brand (e.g., ?brand=Sony,Apple)
 	if brand := c.Query("brand"); brand != "" {
 		brands := strings.Split(brand, ",")
 		var regexBrands []primitive.Regex
@@ -89,14 +149,11 @@ func GetProducts(c *gin.Context) {
 		filter["brand"] = bson.M{"$in": regexBrands}
 	}
 
-	// 4. Smart Multi-Word Search
 	if search := c.Query("search"); search != "" {
-		// Split the search string into individual words (e.g., "apple mobile" -> ["apple", "mobile"])
 		words := strings.Fields(search)
 		var searchConditions []bson.M
 
 		for _, word := range words {
-			// For each word, look in Name OR Brand OR Category
 			condition := bson.M{
 				"$or": []bson.M{
 					{"name": bson.M{"$regex": primitive.Regex{Pattern: word, Options: "i"}}},
@@ -106,61 +163,78 @@ func GetProducts(c *gin.Context) {
 			}
 			searchConditions = append(searchConditions, condition)
 		}
-
-		// Require ALL words to match somewhere in the document
 		filter["$and"] = searchConditions
 	}
 
-	// 5. Pass the filter to the database
-	// --- NEW: Pagination Logic ---
-	// Default to page 1, limit 10 if not provided by the frontend
 	page, _ := strconv.ParseInt(c.DefaultQuery("page", "1"), 10, 64)
 	limit, _ := strconv.ParseInt(c.DefaultQuery("limit", "10"), 10, 64)
+	if limit > 100 { limit = 100 }
 
-	// Prevent malicious users from requesting 1 million items at once
-	if limit > 100 {
-		limit = 100
-	}
-
-	// Pass page and limit to the repository
 	products, err := Repo.GetProducts(filter, page, limit)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch products"})
 		return
 	}
 
-	// Count total products for pagination
 	totalCount, err := Repo.CountProducts(filter)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to count products"})
 		return
 	}
 
-	// Make sure frontend can access this header
-	c.Header("Access-Control-Expose-Headers", "X-Total-Count")
-	c.Header("X-Total-Count", strconv.FormatInt(totalCount, 10))
+	// 4. Save to Cache asynchronously (Fire and Forget) so we don't delay the HTTP response
+	go func() {
+		bgCtx, bgCancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer bgCancel()
+		
+		payload := PaginatedResponse{Products: products, TotalCount: totalCount}
+		// Expire the list cache every 3 minutes (Eventual Consistency)
+		_ = Cache.Set(bgCtx, cacheKey, payload, 3*time.Minute) 
+	}()
 
+	c.Header("Access-Control-Expose-Headers", "X-Total-Count, X-Cache")
+	c.Header("X-Total-Count", strconv.FormatInt(totalCount, 10))
+	c.Header("X-Cache", "MISS")
 	c.JSON(http.StatusOK, products)
 }
 
 // GET /api/products/:id
 func GetProductByID(c *gin.Context) {
-	// Grab the ":id" parameter from the URL
 	id := c.Param("id")
+	cacheKey := "product:id:" + id
 
+	// 1. Fast Cache Check
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+
+	cachedData, err := Cache.Get(ctx, cacheKey)
+	if err == nil && cachedData != "" {
+		var product models.Product
+		_ = json.Unmarshal([]byte(cachedData), &product)
+		c.Header("X-Cache", "HIT")
+		c.JSON(http.StatusOK, product)
+		return
+	}
+
+	// 2. Cache Miss - Hit DB
 	product, err := Repo.GetProductByID(id)
 	if err != nil {
-		// New: Handle Invalid ObjectID Hex length specifically
 		if err == primitive.ErrInvalidHex {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid Product ID format"})
 			return
 		}
-
-		// If Mongo can't find it, return a classic 404 Not Found
 		c.JSON(http.StatusNotFound, gin.H{"error": "Product not found"})
 		return
 	}
 
+	// 3. Save to Cache
+	go func() {
+		bgCtx, bgCancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer bgCancel()
+		_ = Cache.Set(bgCtx, cacheKey, product, 1*time.Hour) // Cache specific items for longer
+	}()
+
+	c.Header("X-Cache", "MISS")
 	c.JSON(http.StatusOK, product)
 }
 
@@ -170,19 +244,27 @@ func UpdateProduct(c *gin.Context) {
 	var product models.Product
 
 	if err := c.ShouldBindJSON(&product); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request payload: " + err.Error()})
 		return
 	}
 
 	if err := Repo.UpdateProduct(id, &product); err != nil {
-		// New: Handle Invalid ObjectID format
 		if err == primitive.ErrInvalidHex {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid Product ID format"})
 			return
 		}
-
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update product"})
 		return
+	}
+
+	// Targeted Cache Invalidation
+	ctx, cancel := context.WithTimeout(context.Background(), 1*time.Second)
+	defer cancel()
+	_ = Cache.Delete(ctx, "product:id:"+id)
+
+	updatedProduct, fetchErr := Repo.GetProductByID(id)
+	if fetchErr == nil && updatedProduct != nil {
+		_ = Producer.PublishProductEvent(domain.ProductUpdated, updatedProduct)
 	}
 
 	c.JSON(http.StatusOK, gin.H{"message": "Product updated successfully"})
@@ -192,15 +274,28 @@ func UpdateProduct(c *gin.Context) {
 func DeleteProduct(c *gin.Context) {
 	id := c.Param("id")
 
-	if err := Repo.DeleteProduct(id); err != nil {
-		// New: Handle Invalid ObjectID format
-		if err == primitive.ErrInvalidHex {
+	productToDelete, fetchErr := Repo.GetProductByID(id)
+	if fetchErr != nil {
+		if fetchErr == primitive.ErrInvalidHex {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid Product ID format"})
 			return
 		}
+		c.JSON(http.StatusNotFound, gin.H{"error": "Product not found"})
+		return
+	}
 
+	if err := Repo.DeleteProduct(id); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete product"})
 		return
+	}
+
+	// Targeted Cache Invalidation
+	ctx, cancel := context.WithTimeout(context.Background(), 1*time.Second)
+	defer cancel()
+	_ = Cache.Delete(ctx, "product:id:"+id)
+
+	if productToDelete != nil {
+		_ = Producer.PublishProductEvent(domain.ProductDeleted, productToDelete)
 	}
 
 	c.JSON(http.StatusOK, gin.H{"message": "Product deleted successfully"})
