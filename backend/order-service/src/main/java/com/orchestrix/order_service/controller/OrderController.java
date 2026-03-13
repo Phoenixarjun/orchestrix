@@ -22,30 +22,17 @@ public class OrderController {
 
     @PostMapping("/checkout")
     public ResponseEntity<OrderResponse> checkout(
-            @RequestHeader("X-User-Id") String userId,
-            @RequestHeader("X-Idempotency-Key") String idempotencyKey) {
+            @RequestHeader(value = "X-User-Id", required = false) String userId,
+            @RequestHeader(value = "X-Idempotency-Key", required = false) String idempotencyKey) {
+
+        if (userId == null || userId.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Missing X-User-Id header");
+        }
+        if (idempotencyKey == null || idempotencyKey.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Missing X-Idempotency-Key header");
+        }
 
         Order order = orderService.checkout(userId, idempotencyKey);
-        OrderResponse response = mapToResponse(order);
-
-        return ResponseEntity.status(HttpStatus.CREATED).body(response);
-    }
-
-    private OrderResponse mapToResponse(Order order) {
-        List<OrderItemResponse> itemResponses = order.getItems().stream()
-                .map(item -> new OrderItemResponse(
-                        item.getProductId(),
-                        item.getQuantity(),
-                        item.getPriceAtPurchase()
-                )).toList();
-
-        return new OrderResponse(
-                order.getId(),
-                order.getCustomerId(),
-                order.getTotalAmount(),
-                order.getStatus(),
-                order.getCreatedAt(),
-                itemResponses
-        );
+        return ResponseEntity.status(HttpStatus.CREATED).body(OrderResponse.fromEntity(order));
     }
 }

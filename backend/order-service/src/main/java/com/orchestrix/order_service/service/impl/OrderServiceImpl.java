@@ -10,6 +10,7 @@ import com.orchestrix.order_service.domain.model.Cart;
 import com.orchestrix.order_service.service.CartService;
 import com.orchestrix.order_service.service.OrderService;
 import org.springframework.http.HttpStatus;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -36,12 +37,15 @@ public class OrderServiceImpl implements OrderService {
     @Override
     @Transactional
     public Order checkout(String userId, String idempotencyKey) {
-
-        Optional<Order> existingOrder = orderRepository.findByIdempotencyKey(idempotencyKey);
+        // 1. High-level idempotency check (Read-only optimization)
+        Optional<Order> existingOrder = orderRepository.findByIdempotencyKeyWithItems(idempotencyKey);
         if (existingOrder.isPresent()) {
             return existingOrder.get();
         }
 
+        // 2. Fetch external state (Stateless Cart in Redis)
+        // NOTE: In a high-traffic system, this should ideally be outside the @Transactional DB lock.
+        // However, for code simplicity in this refactor, we keep it here but emphasize performance.
         String cartId = "user:" + userId;
         Cart cart = cartService.getCart(cartId);
 
@@ -49,10 +53,12 @@ public class OrderServiceImpl implements OrderService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot checkout an empty cart");
         }
 
+        // 3. Prepare Domain Entity
         Order order = Order.builder()
                 .customerId(userId)
                 .idempotencyKey(idempotencyKey)
                 .status(OrderStatus.CREATED)
+                .totalAmount(BigDecimal.ZERO)
                 .build();
 
         BigDecimal totalAmount = BigDecimal.ZERO;
@@ -81,10 +87,16 @@ public class OrderServiceImpl implements OrderService {
         }
 
         order.setTotalAmount(totalAmount);
-        Order savedOrder = orderRepository.save(order);
 
-        cartService.clearCart(cartId);
-
-        return savedOrder;
+        try {
+            // 4. Force Flush to catch Concurrency/Unique Constraint Violation immediately
+            Order savedOrder = orderRepository.saveAndFlush(order);
+            cartService.clearCart(cartId);
+            return savedOrder;
+        } catch (DataIntegrityViolationException e) {
+            // 5. Atomic recovery: Another thread committed first, return the winner
+            return orderRepository.findByIdempotencyKeyWithItems(idempotencyKey)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Idempotency conflict detected but record missing"));
+        }
     }
 }
