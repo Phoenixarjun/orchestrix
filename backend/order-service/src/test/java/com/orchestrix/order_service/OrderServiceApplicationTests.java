@@ -1,10 +1,10 @@
-package com.orchestrix.order_intake;
+package com.orchestrix.order_service;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 
 @SpringBootTest
-class OrderIntakeApplicationTests {
+class OrderServiceApplicationTests {
 
 	@Test
 	void contextLoads() {
