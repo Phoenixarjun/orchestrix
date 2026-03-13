@@ -100,15 +100,27 @@ services:
       retries: 5
 
   # ----------------------------------------
-  # 5. In-Memory Cache (Valkey)
+  # 5.a In-Memory Cache (Valkey)
   # ----------------------------------------
   valkey:
     image: valkey/valkey:8.0-alpine
-    container_name: orchestrix-valkey
+    container_name: orchestrix-valkey-product
     ports:
       - "6379:6379"
     volumes:
-      - valkey_data:/data
+      - valkey_product_data:/data
+    command: ["valkey-server", "--appendonly", "yes"]
+
+  # ----------------------------------------
+  # 5.b In-Memory Cache (Order/Cart Service)
+  # ----------------------------------------
+  valkey-cart:
+    image: valkey/valkey:8.0-alpine
+    container_name: orchestrix-valkey-cart
+    ports:
+      - "6380:6379" # Mapped to 6380 on your laptop!
+    volumes:
+      - valkey_cart_data:/data
     command: ["valkey-server", "--appendonly", "yes"]
 
   # ----------------------------------------
@@ -164,6 +176,7 @@ volumes:
   pg_payment_data:
   pg_auth_data:
   pg_user_data:
-  valkey_data:
+  valkey_product_data:
+  valkey_cart_data:
   redpanda_data:
   redisinsight_data:
