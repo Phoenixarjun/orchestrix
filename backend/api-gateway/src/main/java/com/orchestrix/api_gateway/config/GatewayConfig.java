@@ -17,46 +17,34 @@ public class GatewayConfig {
     @Bean
     public RouteLocator gatewayRoutes(RouteLocatorBuilder builder) {
         return builder.routes()
-                // Public route - Auth Service
                 .route("auth-service", r -> r.path("/api/auth/**")
                         .uri("http://localhost:9001"))
 
-                // Discovery Service - Public/Admin Route
                 .route("discovery-service", r -> r.path("/api/products/**")
                         .uri("http://localhost:9002"))
 
-                // User Profile Service Route
                 .route("user-service", r -> r.path("/api/users/**")
                         .uri("http://localhost:8083"))
 
-                // Protected route example - Order Service
+                .route("cart-service", r -> r.path("/api/cart/**")
+                        .uri("http://localhost:9003"))
+
                 .route("order-service", r -> r.path("/api/orders/**")
-                        .uri("http://localhost:9002"))
+                        .uri("http://localhost:9003"))
                 .build();
     }
 
-    // NEW: Global CORS Configuration
     @Bean
     public CorsWebFilter corsWebFilter() {
         CorsConfiguration corsConfig = new CorsConfiguration();
 
-        // Allow the Next.js frontend to connect
         corsConfig.setAllowedOrigins(List.of("http://localhost:3000"));
-
-        // Allow the browser to send the Authorization header
         corsConfig.setAllowedHeaders(List.of("*"));
-
-        // Allow all the HTTP methods Next.js needs
         corsConfig.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
-
-        // Allow credentials (necessary if we ever use cookies, good practice)
         corsConfig.setAllowCredentials(true);
-
-        // Expose custom headers to the browser
-        corsConfig.setExposedHeaders(List.of("X-Total-Count"));
+        corsConfig.setExposedHeaders(List.of("X-Total-Count", "X-Cache"));
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
-        // Apply this CORS policy to all routes (/**)
         source.registerCorsConfiguration("/**", corsConfig);
 
         return new CorsWebFilter(source);
