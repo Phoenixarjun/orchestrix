@@ -3,12 +3,15 @@ package com.orchestrix.order_service.infrastructure.messaging;
 import com.orchestrix.order_service.domain.model.ProductReference;
 import com.orchestrix.order_service.domain.repository.ProductReferenceRepository;
 import com.orchestrix.order_service.infrastructure.messaging.dto.ProductEvent;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.kafka.annotation.KafkaListener;
+import org.springframework.kafka.annotation.RetryableTopic;
+import org.springframework.kafka.retrytopic.DltStrategy;
+import org.springframework.retry.annotation.Backoff;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.ObjectMapper;
 
 @Service
 public class ProductEventConsumer {
@@ -22,19 +25,21 @@ public class ProductEventConsumer {
         this.objectMapper = objectMapper;
     }
 
+    @RetryableTopic(
+            attempts = "3",
+            backoff = @Backoff(delay = 1000, multiplier = 2.0),
+            dltStrategy = DltStrategy.FAIL_ON_ERROR,
+            topicSuffixingStrategy = org.springframework.kafka.retrytopic.TopicSuffixingStrategy.SUFFIX_WITH_INDEX_VALUE
+    )
     @KafkaListener(topics = "product-events", groupId = "order-service-group")
     @Transactional
-    public void consumeProductEvent(String payload) {
-        try {
-            ProductEvent event = objectMapper.readValue(payload, ProductEvent.class);
+    public void consumeProductEvent(String payload) throws Exception {
+        ProductEvent event = objectMapper.readValue(payload, ProductEvent.class);
 
-            switch (event.eventType()) {
-                case "PRODUCT_CREATED", "PRODUCT_UPDATED" -> handleUpsert(event);
-                case "PRODUCT_DELETED" -> handleDelete(event);
-                default -> log.warn("Ignored unknown event type: {}", event.eventType());
-            }
-        } catch (Exception e) {
-            log.error("⚠️ Failed to process Kafka message. Payload: {}, Error: {}", payload, e.getMessage());
+        switch (event.eventType()) {
+            case "PRODUCT_CREATED", "PRODUCT_UPDATED" -> handleUpsert(event);
+            case "PRODUCT_DELETED" -> handleDelete(event);
+            default -> log.warn("Ignored unknown event type: {}", event.eventType());
         }
     }
 
