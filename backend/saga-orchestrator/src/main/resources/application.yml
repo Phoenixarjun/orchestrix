@@ -1,1 +1,50 @@
-spring.application.name=saga-orchestrator
+server:
+  port: 9004
+
+spring:
+  application:
+    name: saga-orchestrator
+
+  # ----------------------------------------
+  # PostgreSQL Connection (From docker-compose)
+  # ----------------------------------------
+  datasource:
+    url: jdbc:postgresql://localhost:5433/saga_db
+    username: saga_user
+    password: saga_password
+    driver-class-name: org.postgresql.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+
+  # ----------------------------------------
+  # Redpanda (Kafka) Connection
+  # ----------------------------------------
+  kafka:
+    bootstrap-servers: localhost:9092
+
+    # Consumer: To listen to "order-events", "payment-events", etc.
+    consumer:
+      group-id: saga-orchestrator-group
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+
+    # Producer: To send "inventory-commands", "payment-commands", etc.
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+
+# Actuator for Health Checks
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics

@@ -100,7 +100,27 @@ services:
       retries: 5
 
   # ----------------------------------------
-  # 5.a In-Memory Cache (Valkey)
+  # NEW: 4.6 Inventory DB (For Inventory Service)
+  # ----------------------------------------
+  postgres-inventory:
+    image: postgres:16-alpine
+    container_name: orchestrix-db-inventory
+    environment:
+      POSTGRES_USER: inventory_admin
+      POSTGRES_PASSWORD: inventory_password
+      POSTGRES_DB: inventory_db
+    ports:
+      - "5437:5432" 
+    volumes:
+      - pg_inventory_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U inventory_admin -d inventory_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ----------------------------------------
+  # 5.a In-Memory Cache (Valkey - Product Service)
   # ----------------------------------------
   valkey:
     image: valkey/valkey:8.0-alpine
@@ -112,15 +132,27 @@ services:
     command: ["valkey-server", "--appendonly", "yes"]
 
   # ----------------------------------------
-  # 5.b In-Memory Cache (Order/Cart Service)
+  # 5.b In-Memory Cache (Valkey - Order/Cart Service)
   # ----------------------------------------
   valkey-cart:
     image: valkey/valkey:8.0-alpine
     container_name: orchestrix-valkey-cart
     ports:
-      - "6380:6379" # Mapped to 6380 on your laptop!
+      - "6380:6379"
     volumes:
       - valkey_cart_data:/data
+    command: ["valkey-server", "--appendonly", "yes"]
+
+  # ----------------------------------------
+  # NEW: 5.c In-Memory Cache (Valkey - Inventory Service)
+  # ----------------------------------------
+  valkey-inventory:
+    image: valkey/valkey:8.0-alpine
+    container_name: orchestrix-valkey-inventory
+    ports:
+      - "6381:6379"
+    volumes:
+      - valkey_inventory_data:/data
     command: ["valkey-server", "--appendonly", "yes"]
 
   # ----------------------------------------
@@ -169,14 +201,15 @@ services:
     volumes:
       - redisinsight_data:/data
 
-# ADDED THE MISSING REDISINSIGHT VOLUME HERE
 volumes:
   pg_order_data:
   pg_saga_data:
   pg_payment_data:
   pg_auth_data:
   pg_user_data:
+  pg_inventory_data:
   valkey_product_data:
   valkey_cart_data:
+  valkey_inventory_data:
   redpanda_data:
   redisinsight_data:

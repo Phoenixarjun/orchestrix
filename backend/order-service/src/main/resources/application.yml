@@ -32,6 +32,10 @@ spring:
       auto-offset-reset: earliest
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      producer:
+        key-serializer: org.apache.kafka.common.serialization.StringSerializer
+        value-serializer: org.apache.kafka.common.serialization.StringSerializer
+        acks: all
       properties:
-        spring.json.trusted.packages: "*"
+        spring.json.trusted.packages: "com.orchestrix.*"
         spring.json.value.default.type: com.orchestrix.order_service.infrastructure.messaging.dto.ProductEvent
