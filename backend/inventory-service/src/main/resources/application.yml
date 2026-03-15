@@ -1,0 +1,51 @@
+server:
+  port: 9005
+
+spring:
+  application:
+    name: inventory-service
+
+  # ----------------------------------------
+  # PostgreSQL (Inventory DB - Port 5437)
+  # ----------------------------------------
+  datasource:
+    url: jdbc:postgresql://localhost:5437/inventory_db
+    username: inventory_admin
+    password: inventory_password
+    driver-class-name: org.postgresql.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
+
+  # ----------------------------------------
+  # Valkey/Redis (Inventory Cache - Port 6381)
+  # ----------------------------------------
+  data:
+    redis:
+      host: localhost
+      port: 6381
+
+  # ----------------------------------------
+  # Kafka Connection
+  # ----------------------------------------
+  kafka:
+    bootstrap-servers: localhost:9092
+    consumer:
+      group-id: inventory-service-group
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics

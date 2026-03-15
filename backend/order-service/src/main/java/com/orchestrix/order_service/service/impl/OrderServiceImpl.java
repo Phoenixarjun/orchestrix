@@ -1,51 +1,47 @@
 package com.orchestrix.order_service.service.impl;
 
-import com.orchestrix.order_service.domain.model.Order;
-import com.orchestrix.order_service.domain.model.OrderItem;
-import com.orchestrix.order_service.domain.model.OrderStatus;
-import com.orchestrix.order_service.domain.model.ProductReference;
+import com.orchestrix.order_service.domain.model.*;
 import com.orchestrix.order_service.domain.repository.OrderRepository;
+import com.orchestrix.order_service.domain.repository.OutboxEventRepository;
 import com.orchestrix.order_service.domain.repository.ProductReferenceRepository;
-import com.orchestrix.order_service.domain.model.Cart;
+import com.orchestrix.order_service.infrastructure.messaging.dto.OrderCreatedEvent;
+import com.orchestrix.order_service.infrastructure.messaging.dto.OrderItemEventDto;
 import com.orchestrix.order_service.service.CartService;
 import com.orchestrix.order_service.service.OrderService;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
+@Slf4j
 @Service
+@RequiredArgsConstructor
 public class OrderServiceImpl implements OrderService {
 
     private final OrderRepository orderRepository;
     private final CartService cartService;
     private final ProductReferenceRepository productReferenceRepository;
-
-    public OrderServiceImpl(OrderRepository orderRepository,
-                            CartService cartService,
-                            ProductReferenceRepository productReferenceRepository) {
-        this.orderRepository = orderRepository;
-        this.cartService = cartService;
-        this.productReferenceRepository = productReferenceRepository;
-    }
+    private final OutboxEventRepository outboxEventRepository;
+    private final ObjectMapper objectMapper;
 
     @Override
     @Transactional
     public Order checkout(String userId, String idempotencyKey) {
-        // 1. High-level idempotency check (Read-only optimization)
         Optional<Order> existingOrder = orderRepository.findByIdempotencyKeyWithItems(idempotencyKey);
         if (existingOrder.isPresent()) {
             return existingOrder.get();
         }
 
-        // 2. Fetch external state (Stateless Cart in Redis)
-        // NOTE: In a high-traffic system, this should ideally be outside the @Transactional DB lock.
-        // However, for code simplicity in this refactor, we keep it here but emphasize performance.
         String cartId = "user:" + userId;
         Cart cart = cartService.getCart(cartId);
 
@@ -53,7 +49,6 @@ public class OrderServiceImpl implements OrderService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot checkout an empty cart");
         }
 
-        // 3. Prepare Domain Entity
         Order order = Order.builder()
                 .customerId(userId)
                 .idempotencyKey(idempotencyKey)
@@ -64,39 +59,66 @@ public class OrderServiceImpl implements OrderService {
         BigDecimal totalAmount = BigDecimal.ZERO;
 
         for (Map.Entry<String, Integer> entry : cart.items().entrySet()) {
-            String productId = entry.getKey();
-            Integer quantity = entry.getValue();
-
-            ProductReference product = productReferenceRepository.findById(productId)
-                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Product not found: " + productId));
+            ProductReference product = productReferenceRepository.findById(entry.getKey())
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Product not found"));
 
             if (!product.isInStock()) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "Product is out of stock: " + product.getName());
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Product out of stock: " + product.getName());
             }
 
-            BigDecimal lineTotal = product.getPrice().multiply(BigDecimal.valueOf(quantity));
-            totalAmount = totalAmount.add(lineTotal);
+            totalAmount = totalAmount.add(product.getPrice().multiply(BigDecimal.valueOf(entry.getValue())));
 
-            OrderItem orderItem = OrderItem.builder()
-                    .productId(productId)
-                    .quantity(quantity)
+            order.addItem(OrderItem.builder()
+                    .productId(entry.getKey())
+                    .quantity(entry.getValue())
                     .priceAtPurchase(product.getPrice())
-                    .build();
-
-            order.addItem(orderItem);
+                    .build());
         }
-
         order.setTotalAmount(totalAmount);
 
         try {
-            // 4. Force Flush to catch Concurrency/Unique Constraint Violation immediately
-            Order savedOrder = orderRepository.saveAndFlush(order);
+            Order savedOrder = orderRepository.save(order);
+
+            // Map internal Items to the Event DTO
+            List<OrderItemEventDto> eventItems = savedOrder.getItems().stream()
+                    .map(item -> new OrderItemEventDto(item.getProductId(), item.getQuantity(), item.getPriceAtPurchase()))
+                    .collect(Collectors.toList());
+
+            // Build the Payload
+            OrderCreatedEvent eventPayload = new OrderCreatedEvent(
+                    savedOrder.getId(),
+                    savedOrder.getCustomerId(),
+                    savedOrder.getTotalAmount(),
+                    eventItems
+            );
+
+            String jsonPayload = objectMapper.writeValueAsString(eventPayload);
+
+            outboxEventRepository.save(OutboxEvent.builder()
+                    .aggregateId(savedOrder.getId())
+                    .aggregateType("ORDER")
+                    .eventType("ORDER_CREATED")
+                    .payload(jsonPayload)
+                    .build());
+
+            String traceId = org.slf4j.MDC.get("traceId");
+            if (traceId == null) traceId = "SYSTEM";
+            log.info("[SAGA-TRACE-{}] [ORDER_SVC] | action=\"create_order\" entity=\"Order\" entity_id=\"{}\" status=\"SUCCESS\" message=\"Order saved and OutboxEvent created\"", traceId, savedOrder.getId());
+            
+            orderRepository.flush();
+            outboxEventRepository.flush();
             cartService.clearCart(cartId);
+
             return savedOrder;
+
         } catch (DataIntegrityViolationException e) {
-            // 5. Atomic recovery: Another thread committed first, return the winner
             return orderRepository.findByIdempotencyKeyWithItems(idempotencyKey)
-                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Idempotency conflict detected but record missing"));
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Concurrency conflict"));
+        } catch (Exception e) {
+            String traceId = org.slf4j.MDC.get("traceId");
+            if (traceId == null) traceId = "SYSTEM";
+            log.error("[SAGA-TRACE-{}] [ORDER_SVC] | action=\"create_order\" entity=\"Order\" status=\"FAILURE\" error_type=\"{}\" message=\"{}\"", traceId, e.getClass().getSimpleName(), e.getMessage());
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Outbox creation failed", e);
         }
     }
 }
