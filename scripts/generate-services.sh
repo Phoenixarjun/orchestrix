@@ -56,11 +56,11 @@ generate_service "api-gateway" "cloud-gateway,actuator"
 generate_service "auth-service" "web,security,data-jpa,postgresql,actuator,validation"
 generate_service "saga-orchestrator" "data-jpa,postgresql,kafka,actuator"
 
-# NEW: User Profile Service
 generate_service "user-service" "web,data-jpa,postgresql,actuator,validation"
 
-# NEW: Order Service (Handles Shopping Cart & Checkout Intake)
 generate_service "order-service" "web,data-jpa,postgresql,kafka,data-redis,actuator,validation"
+
+generate_service "inventory-service" "web,data-jpa,postgresql,kafka,data-redis,actuator,validation"
 
 cd ..
 echo "🎉 All services checked/generated successfully."
