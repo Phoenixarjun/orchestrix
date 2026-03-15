@@ -3,13 +3,13 @@ package com.orchestrix.order_service.infrastructure.messaging;
 import com.orchestrix.order_service.domain.model.ProductReference;
 import com.orchestrix.order_service.domain.repository.ProductReferenceRepository;
 import com.orchestrix.order_service.infrastructure.messaging.dto.ProductEvent;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.annotation.RetryableTopic;
 import org.springframework.kafka.retrytopic.DltStrategy;
-import org.springframework.retry.annotation.Backoff;
+import org.springframework.kafka.annotation.BackOff;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,7 +27,7 @@ public class ProductEventConsumer {
 
     @RetryableTopic(
             attempts = "3",
-            backoff = @Backoff(delay = 1000, multiplier = 2.0),
+            backOff = @BackOff(delay = 1000, multiplier = 2.0), // Notice the capital 'O's here!
             dltStrategy = DltStrategy.FAIL_ON_ERROR,
             topicSuffixingStrategy = org.springframework.kafka.retrytopic.TopicSuffixingStrategy.SUFFIX_WITH_INDEX_VALUE
     )

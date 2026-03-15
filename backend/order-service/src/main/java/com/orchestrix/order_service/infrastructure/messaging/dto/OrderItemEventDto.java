@@ -1,4 +1,10 @@
 package com.orchestrix.order_service.infrastructure.messaging.dto;
 
-public class OrderItemEventDto {
+import java.math.BigDecimal;
+
+public record OrderItemEventDto(
+        String productId,
+        Integer quantity,
+        BigDecimal priceAtPurchase
+) {
 }
