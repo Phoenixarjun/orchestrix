@@ -121,4 +121,51 @@ public class OrderServiceImpl implements OrderService {
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Outbox creation failed", e);
         }
     }
+    @Override
+    @Transactional
+    public void updateOrderStatus(String orderId, String newStatus, String reason) {
+        Order order = orderRepository.findById(orderId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found: " + orderId));
+
+        OrderStatus targetStatus = OrderStatus.valueOf(newStatus);
+
+        if (order.getStatus() == targetStatus) {
+            log.warn("[ORDER_SVC] [STATUS_UPDATE] | action=\"update_order_status\" entity=\"Order\" entity_id=\"{}\" status=\"SKIPPED\" message=\"Order already in status {}\"", orderId, newStatus);
+            return;
+        }
+
+        order.setStatus(targetStatus);
+        orderRepository.save(order);
+
+        String traceId = org.slf4j.MDC.get("traceId");
+        if (traceId == null) traceId = "SYSTEM";
+
+        log.info("[SAGA-TRACE-{}] [ORDER_SVC] | action=\"update_order_status\" entity=\"Order\" entity_id=\"{}\" status=\"SUCCESS\" message=\"Status changed to {}. Reason: {}\"",
+                traceId, orderId, newStatus, reason);
+
+        if (targetStatus == OrderStatus.CANCELLED) {
+            try {
+                // Format the payload to match what the Inventory Service expects
+                List<OrderItemEventDto> eventItems = order.getItems().stream()
+                        .map(item -> new OrderItemEventDto(item.getProductId(), item.getQuantity(), item.getPriceAtPurchase()))
+                        .collect(Collectors.toList());
+
+                OrderCreatedEvent rollbackPayload = new OrderCreatedEvent(
+                        order.getId(), order.getCustomerId(), order.getTotalAmount(), eventItems
+                );
+
+                // Save to Outbox targeting the "inventory-rollbacks" Kafka topic
+                outboxEventRepository.save(OutboxEvent.builder()
+                        .aggregateId(order.getId())
+                        .aggregateType("inventory-rollbacks") // Important: Target Topic
+                        .eventType("RELEASE_INVENTORY")
+                        .payload(objectMapper.writeValueAsString(rollbackPayload))
+                        .build());
+
+                log.info("[SAGA-TRACE-{}] [ORDER_SVC] [COMPENSATION] | action=\"dispatch_rollback\" entity=\"Order\" entity_id=\"{}\" status=\"SUCCESS\" message=\"Release command sent to outbox\"", traceId, orderId);
+            } catch (Exception e) {
+                log.error("[SAGA-TRACE-{}] [ORDER_SVC] [COMPENSATION] | action=\"dispatch_rollback\" entity=\"Order\" entity_id=\"{}\" status=\"FAILURE\" message=\"{}\"", traceId, orderId, e.getMessage());
+            }
+        }
+    }
 }
