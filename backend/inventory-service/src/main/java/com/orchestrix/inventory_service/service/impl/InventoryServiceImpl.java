@@ -27,7 +27,7 @@ public class InventoryServiceImpl implements InventoryService {
     )
     @Transactional
     public void reserveStock(ReserveInventoryCommand command) {
-        log.info("📦 Checking stock for Order: {}", command.orderId());
+        log.info("[INVENTORY_SVC] [RESERVE_STOCK] | action=\"check_stock\" entity=\"Order\" entity_id=\"{}\" status=\"PENDING\"", command.orderId());
 
         for (var item : command.items()) {
             Stock stock = stockRepository.findById(item.productId())
@@ -40,7 +40,30 @@ public class InventoryServiceImpl implements InventoryService {
             // Deduct stock
             stock.setQuantity(stock.getQuantity() - item.quantity());
             stockRepository.save(stock);
-            log.info("✅ Reserved {} units of product {}", item.quantity(), item.productId());
+
+            log.info("[INVENTORY_SVC] [RESERVE_STOCK] | action=\"deduct_item\" entity=\"Stock\" entity_id=\"{}\" quantity_deducted=\"{}\" status=\"SUCCESS\"", item.productId(), item.quantity());
+        }
+    }
+
+    @Override
+    @Retryable(
+            retryFor = ObjectOptimisticLockingFailureException.class,
+            maxAttempts = 5,
+            backoff = @Backoff(delay = 50, multiplier = 2.0)
+    )
+    @Transactional
+    public void releaseStock(ReserveInventoryCommand command) {
+        log.info("[INVENTORY_SVC] [COMPENSATION] | action=\"release_stock\" entity=\"Order\" entity_id=\"{}\" status=\"PENDING\"", command.orderId());
+
+        for (var item : command.items()) {
+            Stock stock = stockRepository.findById(item.productId())
+                    .orElseThrow(() -> new RuntimeException("Product not found for rollback: " + item.productId()));
+
+            // Add the stock back to the shelf!
+            stock.setQuantity(stock.getQuantity() + item.quantity());
+            stockRepository.save(stock);
+
+            log.info("[INVENTORY_SVC] [COMPENSATION] | action=\"restore_item\" entity=\"Stock\" entity_id=\"{}\" quantity_restored=\"{}\" status=\"SUCCESS\"", item.productId(), item.quantity());
         }
     }
 }
