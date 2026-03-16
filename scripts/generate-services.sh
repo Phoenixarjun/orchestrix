@@ -62,5 +62,7 @@ generate_service "order-service" "web,data-jpa,postgresql,kafka,data-redis,actua
 
 generate_service "inventory-service" "web,data-jpa,postgresql,kafka,data-redis,actuator,validation"
 
+generate_service "payment-service" "web,data-jpa,postgresql,kafka,actuator,validation"
+
 cd ..
 echo "🎉 All services checked/generated successfully."
