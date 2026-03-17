@@ -46,12 +46,18 @@ public class SagaOrchestratorServiceImpl implements SagaOrchestratorService {
             return;
         }
 
-        SagaInstance saga = SagaInstance.builder()
-                .orderId(event.orderId())
-                .customerId(event.customerId())
-                .totalAmount(event.totalAmount())
-                .status(SagaStatus.STARTED)
-                .build();
+        SagaInstance saga;
+        try {
+            saga = SagaInstance.builder()
+                    .orderId(event.orderId())
+                    .customerId(event.customerId())
+                    .totalAmount(event.totalAmount())
+                    .status(SagaStatus.STARTED)
+                    .originalPayload(objectMapper.writeValueAsString(event))
+                    .build();
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to serialize OrderCreatedEvent payload", e);
+        }
         sagaRepository.save(saga);
 
         try {
@@ -134,7 +140,27 @@ public class SagaOrchestratorServiceImpl implements SagaOrchestratorService {
             saga.setFailureReason(event.message());
             sagaFinalStatus = "FAILED";
 
-            // TODO: Phase 6.5 - Send ReleaseInventoryCommand here
+            try {
+                // Parse the original payload to get the items
+                OrderCreatedEvent originalEvent = objectMapper.readValue(saga.getOriginalPayload(), OrderCreatedEvent.class);
+                
+                ReserveInventoryCommand rollbackCommand = new ReserveInventoryCommand(saga.getOrderId(), originalEvent.items());
+                
+                // Dispatch rollback command directly to Outbox targeting inventory-rollbacks
+                OutboxEvent rollbackEvent = OutboxEvent.builder()
+                        .aggregateId(saga.getOrderId())
+                        .aggregateType("inventory-rollbacks")
+                        .eventType("RELEASE_INVENTORY")
+                        .payload(objectMapper.writeValueAsString(rollbackCommand))
+                        .build();
+                outboxEventRepository.save(rollbackEvent);
+
+                saga.setStatus(SagaStatus.COMPENSATING_INVENTORY);
+                log.info("[SAGA-ORCHESTRATOR] [COMPENSATION] | action=\"dispatch_rollback\" entity=\"Saga\" entity_id=\"{}\" status=\"PENDING\" message=\"Release command sent to outbox\"", saga.getOrderId());
+            } catch (Exception e) {
+                log.error("[SAGA-ORCHESTRATOR] [COMPENSATION_ERR] | action=\"dispatch_rollback\" entity=\"Saga\" entity_id=\"{}\" status=\"FAILURE\" message=\"{}\"", saga.getOrderId(), e.getMessage());
+                throw new RuntimeException("Failed to dispatch inventory compensation", e);
+            }
         }
 
         sagaRepository.save(saga);
@@ -167,5 +193,18 @@ public class SagaOrchestratorServiceImpl implements SagaOrchestratorService {
 
         // Notify Order Service to mark as CANCELLED
         log.info("[SAGA-ORCHESTRATOR] [COMPENSATION] | action=\"notify_order_cancel\" entity=\"Order\" entity_id=\"{}\" status=\"PENDING\" message=\"Initiating order cancellation due to inventory failure\"", saga.getOrderId());
+    }
+
+    @Override
+    @Transactional
+    public void handleCompensationFailed(com.orchestrix.saga_orchestrator.infrastructure.messaging.dto.CompensationFailedEvent event) {
+        SagaInstance saga = sagaRepository.findByOrderId(event.orderId())
+                .orElseThrow(() -> new RuntimeException("Saga not found for Order: " + event.orderId()));
+
+        saga.setStatus(SagaStatus.COMPENSATION_FAILED);
+        saga.setFailureReason("Rollback failed: " + event.reason());
+        sagaRepository.save(saga);
+
+        log.error("[SAGA-ORCHESTRATOR] [CRITICAL_FAILURE] | action=\"saga_compensation_failed\" entity=\"Saga\" entity_id=\"{}\" status=\"COMPENSATION_FAILED\" message=\"Saga requires manual engineering intervention!\"", event.orderId());
     }
 }

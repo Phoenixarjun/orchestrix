@@ -11,4 +11,6 @@ public interface SagaOrchestratorService {
     void handleInventoryResponse(InventoryResponseEvent event);
 
     void handlePaymentResponse(PaymentProcessedEvent event);
+
+    void handleCompensationFailed(com.orchestrix.saga_orchestrator.infrastructure.messaging.dto.CompensationFailedEvent event);
 }
