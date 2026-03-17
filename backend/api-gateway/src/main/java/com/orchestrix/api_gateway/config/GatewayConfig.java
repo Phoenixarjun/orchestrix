@@ -31,6 +31,9 @@ public class GatewayConfig {
 
                 .route("order-service", r -> r.path("/api/orders/**")
                         .uri("http://localhost:9003"))
+                        
+                .route("payment-service", r -> r.path("/api/wallets/**")
+                        .uri("http://localhost:9006"))
                 .build();
     }
 
@@ -42,7 +45,7 @@ public class GatewayConfig {
         corsConfig.setAllowedHeaders(List.of("*"));
         corsConfig.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
         corsConfig.setAllowCredentials(true);
-        corsConfig.setExposedHeaders(List.of("X-Total-Count", "X-Cache"));
+        corsConfig.setExposedHeaders(List.of("X-Total-Count", "X-Cache", "Authorization"));
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", corsConfig);

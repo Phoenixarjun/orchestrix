@@ -17,11 +17,17 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import javax.crypto.SecretKey;
+import java.util.List;
 
 @Component
 public class JwtAuthenticationFilter implements GlobalFilter {
 
     private static final Logger log = LoggerFactory.getLogger(JwtAuthenticationFilter.class);
+
+    private static final List<String> PUBLIC_ENDPOINTS = List.of(
+            "/api/auth",
+            "/api/products"
+    );
 
     @Value("${application.security.jwt.secret-key:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}")
     private String secretKey;
@@ -37,28 +43,32 @@ public class JwtAuthenticationFilter implements GlobalFilter {
                 }))
                 .build();
 
-        // 2. Check if the user sent a JWT token
+        // 2. Check if the endpoint is public
+        String path = exchange.getRequest().getURI().getPath();
+        boolean isPublicEndpoint = PUBLIC_ENDPOINTS.stream().anyMatch(path::startsWith);
+
+        // 3. Check if the user sent a JWT token
         String authHeader = mutatedExchange.getRequest().getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
 
         if (authHeader != null && authHeader.startsWith("Bearer ")) {
             String token = authHeader.substring(7);
 
             try {
-                // 3. Cryptographically verify the token
+                // 4. Cryptographically verify the token
                 Claims claims = Jwts.parser()
                         .verifyWith(getSigningKey())
                         .build()
                         .parseSignedClaims(token)
                         .getPayload();
 
-                // 4. Extract Role and Subject (User ID)
+                // 5. Extract Role and Subject (User ID)
                 String userId = claims.getSubject(); // <-- Extracted the UUID!
                 String role = claims.get("role", String.class);
                 if (role == null) {
                     role = "USER";
                 }
 
-                // 5. Inject the REAL, verified headers for downstream microservices
+                // 6. Inject the REAL, verified headers for downstream microservices
                 String finalRole = role;
                 mutatedExchange = mutatedExchange.mutate()
                         .request(r -> r.headers(headers -> {
@@ -82,9 +92,13 @@ public class JwtAuthenticationFilter implements GlobalFilter {
                 mutatedExchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
                 return mutatedExchange.getResponse().setComplete();
             }
+        } else if (!isPublicEndpoint) {
+            log.warn("Missing Authorization Header for protected endpoint: {}", path);
+            mutatedExchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
+            return mutatedExchange.getResponse().setComplete();
         }
 
-        // 6. Forward the safe, verified request downstream
+        // 7. Forward the safe, verified request downstream
         return chain.filter(mutatedExchange);
     }
 

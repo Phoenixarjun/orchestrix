@@ -5,6 +5,9 @@ import com.orchestrix.saga_orchestrator.service.SagaOrchestratorService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.kafka.annotation.KafkaListener;
+import org.springframework.kafka.annotation.RetryableTopic;
+import org.springframework.kafka.retrytopic.DltStrategy;
+import org.springframework.kafka.annotation.BackOff;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
@@ -16,6 +19,11 @@ public class InventoryEventListener {
     private final SagaOrchestratorService sagaService;
     private final ObjectMapper objectMapper;
 
+    @RetryableTopic(
+            attempts = "3",
+            backOff = @BackOff(delay = 1000, multiplier = 2.0),
+            dltStrategy = DltStrategy.FAIL_ON_ERROR
+    )
     @KafkaListener(topics = "inventory-events", groupId = "saga-orchestrator-group")
     public void consumeInventoryEvent(String payload) {
         try {
@@ -27,6 +35,7 @@ public class InventoryEventListener {
             
         } catch (Exception e) {
             log.error("❌ Failed to process Inventory Event payload", e);
+            throw new RuntimeException("Kafka Consumer processing failed", e);
         }
     }
 }
