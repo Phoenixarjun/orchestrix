@@ -39,8 +39,12 @@ public class SagaInstance {
 
     private Instant updatedAt;
 
+    @Column(columnDefinition = "TEXT")
+    private String originalPayload;
+
     @Version
-    private Long version; // Optimistic locking guard
+    @Builder.Default
+    private Long version = 0L; // Optimistic locking guard
 
     @PrePersist
     public void prePersist() {
