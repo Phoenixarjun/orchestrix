@@ -40,31 +40,30 @@ public class SagaOrchestratorServiceImpl implements SagaOrchestratorService {
     )
     @Transactional
     public void handleOrderCreated(OrderCreatedEvent event) {
-        // Idempotency: Ignore if Saga already exists for this order
         if (sagaRepository.findByOrderId(event.orderId()).isPresent()) {
             log.warn("[SAGA-ORCHESTRATOR] [SAGA_IDEMPOTENCY] | action=\"initialize_saga\" entity=\"Saga\" entity_id=\"{}\" status=\"SKIPPED\" message=\"Saga already exists for order\"", event.orderId());
             return;
         }
 
-        SagaInstance saga;
+        String serializedPayload;
         try {
-            saga = SagaInstance.builder()
-                    .orderId(event.orderId())
-                    .customerId(event.customerId())
-                    .totalAmount(event.totalAmount())
-                    .status(SagaStatus.STARTED)
-                    .originalPayload(objectMapper.writeValueAsString(event))
-                    .build();
+            serializedPayload = objectMapper.writeValueAsString(event);
         } catch (Exception e) {
             throw new RuntimeException("Failed to serialize OrderCreatedEvent payload", e);
         }
-        sagaRepository.save(saga);
 
         try {
             ReserveInventoryCommand command = new ReserveInventoryCommand(event.orderId(), event.items());
             inventoryCommandPublisher.publish(command);
 
-            saga.setStatus(SagaStatus.PENDING_INVENTORY);
+            SagaInstance saga = SagaInstance.builder()
+                    .orderId(event.orderId())
+                    .customerId(event.customerId())
+                    .totalAmount(event.totalAmount())
+                    .status(SagaStatus.PENDING_INVENTORY)
+                    .originalPayload(serializedPayload)
+                    .build();
+
             sagaRepository.save(saga);
 
             log.info("[SAGA-ORCHESTRATOR] [SAGA_STATE] | action=\"initialize_saga\" entity=\"Saga\" entity_id=\"{}\" status=\"PENDING\" message=\"Inventory reservation command published to Outbox\"", event.orderId());
@@ -95,9 +94,6 @@ public class SagaOrchestratorServiceImpl implements SagaOrchestratorService {
 
     private void handleInventorySuccess(SagaInstance saga) {
         log.info("[SAGA-ORCHESTRATOR] [SAGA_STATE] | action=\"transition_state\" entity=\"Saga\" entity_id=\"{}\" status=\"SUCCESS\" message=\"Inventory reserved, transitioning to payment\"", saga.getOrderId());
-
-        saga.setStatus(SagaStatus.INVENTORY_RESERVED);
-        sagaRepository.save(saga);
 
         try {
             ProcessPaymentCommand command = new ProcessPaymentCommand(
@@ -187,12 +183,26 @@ public class SagaOrchestratorServiceImpl implements SagaOrchestratorService {
     private void handleInventoryFailure(SagaInstance saga, String reason) {
         log.warn("[SAGA-ORCHESTRATOR] [SAGA_STATE] | action=\"fail_inventory\" entity=\"Saga\" entity_id=\"{}\" status=\"FAILURE\" message=\"Inventory reservation failed: {}\"", saga.getOrderId(), reason);
 
-        saga.setStatus(SagaStatus.INVENTORY_RESERVATION_FAILED);
-        saga.setFailureReason(reason);
-        sagaRepository.save(saga);
+        try {
+            SagaResultEvent resultEvent = new SagaResultEvent(saga.getOrderId(), "FAILED", "Inventory reservation failed: " + reason);
 
-        // Notify Order Service to mark as CANCELLED
-        log.info("[SAGA-ORCHESTRATOR] [COMPENSATION] | action=\"notify_order_cancel\" entity=\"Order\" entity_id=\"{}\" status=\"PENDING\" message=\"Initiating order cancellation due to inventory failure\"", saga.getOrderId());
+            OutboxEvent outboxEvent = OutboxEvent.builder()
+                    .aggregateId(saga.getOrderId())
+                    .aggregateType("saga-results")
+                    .eventType("SAGA_COMPLETED")
+                    .payload(objectMapper.writeValueAsString(resultEvent))
+                    .build();
+            outboxEventRepository.save(outboxEvent);
+
+            saga.setStatus(SagaStatus.INVENTORY_RESERVATION_FAILED);
+            saga.setFailureReason(reason);
+            sagaRepository.save(saga);
+
+            log.info("[SAGA-ORCHESTRATOR] [COMPENSATION] | action=\"notify_order_cancel\" entity=\"Order\" entity_id=\"{}\" status=\"PENDING\" message=\"Initiating order cancellation due to inventory failure\"", saga.getOrderId());
+        } catch (Exception e) {
+            log.error("[SAGA-ORCHESTRATOR] [COMPENSATION_ERR] | action=\"notify_order_cancel\" entity=\"Saga\" entity_id=\"{}\" status=\"FAILURE\" message=\"{}\"", saga.getOrderId(), e.getMessage());
+            throw new RuntimeException("Failed to notify order service of inventory failure", e);
+        }
     }
 
     @Override

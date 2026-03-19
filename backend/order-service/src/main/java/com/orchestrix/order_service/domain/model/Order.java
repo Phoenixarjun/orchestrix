@@ -27,6 +27,8 @@ public class Order {
     @Column(nullable = false, unique = true)
     private String idempotencyKey;
 
+    private String shippingAddressId;
+
     @Column(nullable = false)
     private BigDecimal totalAmount;
 

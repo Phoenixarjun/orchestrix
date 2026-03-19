@@ -3,35 +3,30 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuthHydration } from '@/features/auth/store/authStore';
-import { ShieldCheck, Loader2 } from 'lucide-react';
+import { Sidebar } from '@/components/layout/Sidebar';
+import { ShieldCheck, Loader2, Package, Wallet } from 'lucide-react';
 
-export default function AdminLayout({ children }: { children: React.ReactNode }) {
+export default function AdminDashboardLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { isHydrated, isAuthenticated, user } = useAuthHydration();
 
   useEffect(() => {
-    // -------------------------------------------------------
-    // THE BOUNCER — Only runs after client-side hydration.
-    // If not authenticated OR not an ADMIN, kick to home page.
-    // -------------------------------------------------------
     if (isHydrated && (!isAuthenticated || user?.role !== 'ROLE_ADMIN')) {
       router.replace('/');
     }
   }, [isHydrated, isAuthenticated, user, router]);
 
-  // -------------------------------------------------------
-  // LOADING GATE — Show a full-screen spinner while Zustand
-  // is rehydrating from localStorage. This prevents any
-  // flicker of the admin UI before the check runs.
-  // -------------------------------------------------------
+  const adminLinks = [
+    { href: '/admin-dashboard/products', label: 'Products', icon: Package },
+    { href: '/admin-dashboard/wallet-requests', label: 'Wallet Requests', icon: Wallet },
+  ];
+
   if (!isHydrated || !isAuthenticated || user?.role !== 'ROLE_ADMIN') {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-background">
         <div className="relative flex h-16 w-16 items-center justify-center">
-          {/* Spinning outer ring */}
           <div className="absolute inset-0 rounded-full border-2 border-brand-accent/20" />
           <div className="absolute inset-0 animate-spin rounded-full border-2 border-transparent border-t-brand-accent" />
-          {/* Shield icon */}
           <ShieldCheck className="h-7 w-7 text-brand-accent" />
         </div>
         <p className="text-sm text-muted-foreground animate-pulse">Verifying access...</p>
@@ -39,12 +34,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     );
   }
 
-  // -------------------------------------------------------
-  // ADMIN SHELL — Rendered only for verified ROLE_ADMIN users
-  // -------------------------------------------------------
   return (
     <div className="flex min-h-screen flex-col bg-background">
-      {/* Admin Top Bar */}
       <header className="sticky top-0 z-40 flex h-14 items-center gap-3 border-b border-border bg-card/80 px-6 backdrop-blur-md">
         <div className="flex items-center gap-2">
           <div className="flex h-7 w-7 items-center justify-center rounded-md bg-brand-accent/10">
@@ -60,10 +51,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         </div>
       </header>
 
-      {/* Page Content */}
-      <main className="flex-1 px-6 py-8 max-w-7xl mx-auto w-full">
-        {children}
-      </main>
+      <div className="flex flex-1">
+        <Sidebar title="Admin Portal" links={adminLinks} />
+
+        <main className="flex-1 px-6 py-8 max-w-7xl mx-auto w-full">
+          {children}
+        </main>
+      </div>
     </div>
   );
 }

@@ -38,13 +38,21 @@ public class SagaTimeoutSweeper {
         Instant timeoutThreshold = Instant.now().minus(5, ChronoUnit.MINUTES);
         
         List<SagaInstance> stuckSagas = sagaRepository.findAll().stream()
-                .filter(saga -> saga.getUpdatedAt().isBefore(timeoutThreshold))
+                .filter(saga -> {
+                    Instant lastUpdate = saga.getUpdatedAt() != null ? saga.getUpdatedAt() : saga.getCreatedAt();
+                    return lastUpdate != null && lastUpdate.isBefore(timeoutThreshold);
+                })
                 .filter(saga -> saga.getStatus() == SagaStatus.PENDING_INVENTORY || saga.getStatus() == SagaStatus.PENDING_PAYMENT)
                 .toList();
                 
         if (stuckSagas.isEmpty()) return;
         
         for (SagaInstance saga : stuckSagas) {
+            if (saga.getOrderId() == null) {
+                log.warn("[SAGA-ORCHESTRATOR] [TIMEOUT] | action=\"skip_null_saga\" status=\"SKIPPED\" message=\"Saga has null orderId, skipping\"");
+                continue;
+            }
+            
             log.warn("[SAGA-ORCHESTRATOR] [TIMEOUT] | action=\"timeout_saga\" entity=\"Saga\" entity_id=\"{}\" status=\"TIMEOUT\" message=\"Saga stuck in {} for over 5 minutes\"", saga.getOrderId(), saga.getStatus());
             
             SagaStatus previousStatus = saga.getStatus();
@@ -52,21 +60,22 @@ public class SagaTimeoutSweeper {
             saga.setFailureReason("Saga timed out in state: " + previousStatus.name());
             
             try {
-                // If it timed out during PENDING_PAYMENT, we need to release the inventory we successfully reserved earlier!
                 if (previousStatus == SagaStatus.PENDING_PAYMENT) {
-                    OrderCreatedEvent originalEvent = objectMapper.readValue(saga.getOriginalPayload(), OrderCreatedEvent.class);
-                    ReserveInventoryCommand rollbackCommand = new ReserveInventoryCommand(saga.getOrderId(), originalEvent.items());
-                    
-                    OutboxEvent rollbackEvent = OutboxEvent.builder()
-                            .aggregateId(saga.getOrderId())
-                            .aggregateType("inventory-rollbacks")
-                            .eventType("RELEASE_INVENTORY")
-                            .payload(objectMapper.writeValueAsString(rollbackCommand))
-                            .build();
-                    outboxEventRepository.save(rollbackEvent);
+                    String payload = saga.getOriginalPayload();
+                    if (payload != null) {
+                        OrderCreatedEvent originalEvent = objectMapper.readValue(payload, OrderCreatedEvent.class);
+                        ReserveInventoryCommand rollbackCommand = new ReserveInventoryCommand(saga.getOrderId(), originalEvent.items());
+                        
+                        OutboxEvent rollbackEvent = OutboxEvent.builder()
+                                .aggregateId(saga.getOrderId())
+                                .aggregateType("inventory-rollbacks")
+                                .eventType("RELEASE_INVENTORY")
+                                .payload(objectMapper.writeValueAsString(rollbackCommand))
+                                .build();
+                        outboxEventRepository.save(rollbackEvent);
+                    }
                 }
                 
-                // Regardless of state, notify the Order Service that the Saga failed.
                 SagaResultEvent resultEvent = new SagaResultEvent(saga.getOrderId(), "FAILED", "Saga Timed Out");
                 OutboxEvent sagaResultOutbox = OutboxEvent.builder()
                         .aggregateId(saga.getOrderId())

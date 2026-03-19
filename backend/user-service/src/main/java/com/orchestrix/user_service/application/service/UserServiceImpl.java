@@ -14,6 +14,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -122,6 +123,16 @@ public class UserServiceImpl implements UserService {
         }
 
         addressRepository.delete(address);
+    }
+
+    @Override
+    public List<AddressDto> getAddresses(String authId) {
+        User user = userRepository.findByAuthId(authId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+
+        return user.getAddresses().stream()
+                .map(this::mapToAddressDto)
+                .collect(Collectors.toList());
     }
 
     // ==========================================

@@ -36,9 +36,10 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     @Transactional
-    public Order checkout(String userId, String idempotencyKey) {
+    public Order checkout(String userId, String idempotencyKey, String addressId) {
         Optional<Order> existingOrder = orderRepository.findByIdempotencyKeyWithItems(idempotencyKey);
         if (existingOrder.isPresent()) {
+            log.info("[ORDER_SVC] Returning existing order for idempotency key: {}", idempotencyKey);
             return existingOrder.get();
         }
 
@@ -46,12 +47,13 @@ public class OrderServiceImpl implements OrderService {
         Cart cart = cartService.getCart(cartId);
 
         if (cart.items().isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot checkout an empty cart");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No valid products in cart for checkout");
         }
 
         Order order = Order.builder()
                 .customerId(userId)
                 .idempotencyKey(idempotencyKey)
+                .shippingAddressId(addressId)
                 .status(OrderStatus.CREATED)
                 .totalAmount(BigDecimal.ZERO)
                 .build();
@@ -59,8 +61,12 @@ public class OrderServiceImpl implements OrderService {
         BigDecimal totalAmount = BigDecimal.ZERO;
 
         for (Map.Entry<String, Integer> entry : cart.items().entrySet()) {
-            ProductReference product = productReferenceRepository.findById(entry.getKey())
-                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Product not found"));
+            ProductReference product = productReferenceRepository.findById(entry.getKey()).orElse(null);
+            
+            if (product == null) {
+                log.warn("[ORDER_SVC] Product not found in catalog, skipping: {}", entry.getKey());
+                continue;
+            }
 
             if (!product.isInStock()) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Product out of stock: " + product.getName());
@@ -74,20 +80,24 @@ public class OrderServiceImpl implements OrderService {
                     .priceAtPurchase(product.getPrice())
                     .build());
         }
+        
+        if (order.getItems().isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No valid products in cart for checkout");
+        }
+        
         order.setTotalAmount(totalAmount);
 
         try {
             Order savedOrder = orderRepository.save(order);
 
-            // Map internal Items to the Event DTO
             List<OrderItemEventDto> eventItems = savedOrder.getItems().stream()
                     .map(item -> new OrderItemEventDto(item.getProductId(), item.getQuantity(), item.getPriceAtPurchase()))
                     .collect(Collectors.toList());
 
-            // Build the Payload
             OrderCreatedEvent eventPayload = new OrderCreatedEvent(
                     savedOrder.getId(),
                     savedOrder.getCustomerId(),
+                    savedOrder.getShippingAddressId(),
                     savedOrder.getTotalAmount(),
                     eventItems
             );
@@ -121,6 +131,7 @@ public class OrderServiceImpl implements OrderService {
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Outbox creation failed", e);
         }
     }
+
     @Override
     @Transactional
     public void updateOrderStatus(String orderId, String newStatus, String reason) {
@@ -142,6 +153,5 @@ public class OrderServiceImpl implements OrderService {
 
         log.info("[SAGA-TRACE-{}] [ORDER_SVC] | action=\"update_order_status\" entity=\"Order\" entity_id=\"{}\" status=\"SUCCESS\" message=\"Status changed to {}. Reason: {}\"",
                 traceId, orderId, newStatus, reason);
-
     }
 }

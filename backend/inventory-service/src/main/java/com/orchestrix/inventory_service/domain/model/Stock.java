@@ -13,16 +13,12 @@ import lombok.*;
 public class Stock {
 
     @Id
+    @Column(name = "product_id")
     private String productId; 
 
     @Column(nullable = false)
     private Integer quantity;
 
-    /**
-     * Optimistic Locking: Hibernate automatically checks this field
-     * before every update to ensure no other service changed the stock
-     * while we were processing.
-     */
     @Version
     private Long version;
 }
