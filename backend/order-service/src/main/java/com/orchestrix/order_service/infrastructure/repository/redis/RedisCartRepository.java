@@ -37,6 +37,13 @@ public class RedisCartRepository implements CartRepository {
     }
 
     @Override
+    public void setItemQuantity(String cartId, String productId, int quantity) {
+        String key = resolveKey(cartId);
+        hashOperations.put(key, productId, quantity);
+        refreshTtl(cartId, key);
+    }
+
+    @Override
     public void removeItem(String cartId, String productId) {
         hashOperations.delete(resolveKey(cartId), productId);
     }

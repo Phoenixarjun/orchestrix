@@ -18,6 +18,7 @@ const mockProducts = [
     price: 99.99,
     imageUrl: 'https://example.com/image.jpg',
     inStock: true,
+    availableQuantity: 10,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   },

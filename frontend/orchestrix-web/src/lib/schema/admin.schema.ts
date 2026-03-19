@@ -28,7 +28,7 @@ export const createProductSchema = z.object({
     .max(100, 'Category name is too long.'),
 
   price: z
-    .number({ invalid_type_error: 'Price must be a number.' })
+    .number()
     .positive('Price must be greater than 0.')
     .multipleOf(0.01, 'Price can have at most 2 decimal places.'),
 

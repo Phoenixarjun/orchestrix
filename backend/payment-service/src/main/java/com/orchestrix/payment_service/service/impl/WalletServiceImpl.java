@@ -25,10 +25,13 @@ public class WalletServiceImpl implements WalletService {
     @Override
     public Wallet getWallet(String customerId) {
         return walletRepository.findById(customerId)
-                .orElseGet(() -> Wallet.builder()
-                        .customerId(customerId)
-                        .balance(BigDecimal.ZERO)
-                        .build());
+                .orElseGet(() -> {
+                    Wallet newWallet = Wallet.builder()
+                            .customerId(customerId)
+                            .balance(BigDecimal.ZERO)
+                            .build();
+                    return walletRepository.save(newWallet);
+                });
     }
 
     @Override

@@ -124,8 +124,11 @@ export function AddressDashboard({ addresses, onUpdateSuccess }: AddressDashboar
         </div>
 
         <Dialog open={isDialogOpen} onOpenChange={(open) => {
+          setIsDialogOpen(open);
           if (!open) {
-            closeDialog();
+            setEditingAddressId(null);
+            reset();
+            setServerError(null);
           }
         }}>
           <DialogTrigger asChild>
