@@ -12,6 +12,10 @@ import org.springframework.retry.annotation.Retryable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -37,7 +41,6 @@ public class InventoryServiceImpl implements InventoryService {
                 throw new RuntimeException("Insufficient stock for product: " + item.productId());
             }
 
-            // Deduct stock
             stock.setQuantity(stock.getQuantity() - item.quantity());
             stockRepository.save(stock);
 
@@ -59,11 +62,53 @@ public class InventoryServiceImpl implements InventoryService {
             Stock stock = stockRepository.findById(item.productId())
                     .orElseThrow(() -> new RuntimeException("Product not found for rollback: " + item.productId()));
 
-            // Add the stock back to the shelf!
             stock.setQuantity(stock.getQuantity() + item.quantity());
             stockRepository.save(stock);
 
             log.info("[INVENTORY_SVC] [COMPENSATION] | action=\"restore_item\" entity=\"Stock\" entity_id=\"{}\" quantity_restored=\"{}\" status=\"SUCCESS\"", item.productId(), item.quantity());
         }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<String, Integer> getBulkStock(List<String> productIds) {
+        log.info("[INVENTORY_SVC] [BULK_STOCK] | action=\"fetch_bulk\" count={}", productIds.size());
+
+        Map<String, Integer> stockMap = new HashMap<>();
+
+        if (productIds == null || productIds.isEmpty()) {
+            return stockMap;
+        }
+
+        List<Stock> stocks = stockRepository.findAllByProductIdsIn(productIds);
+
+        for (String productId : productIds) {
+            stockMap.put(productId, 0);
+        }
+
+        for (Stock stock : stocks) {
+            stockMap.put(stock.getProductId(), stock.getQuantity());
+        }
+
+        log.info("[INVENTORY_SVC] [BULK_STOCK] | action=\"fetch_complete\" found={} total={}", stocks.size(), productIds.size());
+
+        return stockMap;
+    }
+
+    @Override
+    @Transactional
+    public void updateStock(String productId, Integer quantity) {
+        log.info("[INVENTORY_SVC] [ADMIN_UPDATE] | action=\"upsert_stock\" product_id=\"{}\" new_quantity={}", productId, quantity);
+
+        Stock stock = stockRepository.findById(productId)
+                .orElse(Stock.builder()
+                        .productId(productId)
+                        .quantity(0)
+                        .build());
+
+        stock.setQuantity(Math.max(0, quantity));
+        stockRepository.save(stock);
+
+        log.info("[INVENTORY_SVC] [ADMIN_UPDATE] | action=\"upsert_complete\" product_id=\"{}\" final_quantity={}", productId, stock.getQuantity());
     }
 }

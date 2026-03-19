@@ -5,6 +5,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { createProductSchema, type CreateProductFormData } from '@/lib/schema/admin.schema';
 import { updateProduct, type ProductResponse } from '@/features/admin/api/adminProducts';
+import { fetchStockById, updateInventoryStock } from '@/features/inventory/api/inventory.api';
 import { useAuthHydration } from '@/features/auth/store/authStore';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -18,20 +19,12 @@ import {
   DialogDescription,
   DialogFooter,
 } from '@/components/ui/dialog';
-import { Edit, PackageCheck, CheckCircle2, Loader2 } from 'lucide-react';
-
-// ==========================================
-// FIELD ERROR HELPER
-// ==========================================
+import { Edit, PackageCheck, CheckCircle2, AlertTriangle, Loader2, Package } from 'lucide-react';
 
 function FieldError({ message }: { message?: string }) {
   if (!message) return null;
   return <p className="mt-1 text-xs text-[var(--status-error)]">{message}</p>;
 }
-
-// ==========================================
-// EDIT PRODUCT DIALOG
-// ==========================================
 
 interface EditProductDialogProps {
   product: ProductResponse;
@@ -44,6 +37,9 @@ export function EditProductDialog({ product, onSuccess, open, onOpenChange }: Ed
   const { token } = useAuthHydration();
   const [serverError, setServerError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [warningMessage, setWarningMessage] = useState<string | null>(null);
+  const [stockQuantity, setStockQuantity] = useState<number>(0);
+  const [isLoadingStock, setIsLoadingStock] = useState(false);
 
   const {
     register,
@@ -65,7 +61,6 @@ export function EditProductDialog({ product, onSuccess, open, onOpenChange }: Ed
     },
   });
 
-  // Re-initialize form when the product changes
   useEffect(() => {
     reset({
       name: product.name,
@@ -78,7 +73,30 @@ export function EditProductDialog({ product, onSuccess, open, onOpenChange }: Ed
     });
     setServerError(null);
     setSuccessMessage(null);
+    setWarningMessage(null);
   }, [product, reset, open]);
+
+  useEffect(() => {
+    const loadLiveStock = async () => {
+      if (!open || !product.id) return;
+      
+      setIsLoadingStock(true);
+      try {
+        const result = await fetchStockById(product.id);
+        if (result.success) {
+          setStockQuantity(result.quantity);
+        } else {
+          setStockQuantity(product.availableQuantity ?? 0);
+        }
+      } catch {
+        setStockQuantity(product.availableQuantity ?? 0);
+      } finally {
+        setIsLoadingStock(false);
+      }
+    };
+
+    loadLiveStock();
+  }, [open, product.id, product.availableQuantity]);
 
   const inStockValue = watch('inStock');
 
@@ -86,6 +104,7 @@ export function EditProductDialog({ product, onSuccess, open, onOpenChange }: Ed
     if (!isOpen) {
       setServerError(null);
       setSuccessMessage(null);
+      setWarningMessage(null);
     }
     onOpenChange(isOpen);
   };
@@ -94,21 +113,36 @@ export function EditProductDialog({ product, onSuccess, open, onOpenChange }: Ed
     if (!token) return;
     setServerError(null);
     setSuccessMessage(null);
+    setWarningMessage(null);
 
-    const result = await updateProduct(token, product.id, {
-      ...data,
-      imageUrl: data.imageUrl ?? '',
-    });
+    try {
+      const catalogResult = await updateProduct(token, product.id, {
+        ...data,
+        imageUrl: data.imageUrl ?? '',
+      });
 
-    if (result.success) {
-      setSuccessMessage(`"${data.name}" updated successfully.`);
-      onSuccess();
-      // Auto-close after brief success flash
-      setTimeout(() => {
-        handleClose(false);
-      }, 1400);
-    } else {
-      setServerError(result.message);
+      const inventoryResult = await updateInventoryStock(product.id, stockQuantity, token);
+
+      if (catalogResult.success && inventoryResult.success) {
+        setSuccessMessage(`"${data.name}" and stock updated successfully.`);
+        onSuccess();
+        setTimeout(() => {
+          handleClose(false);
+        }, 1400);
+      } else if (catalogResult.success && !inventoryResult.success) {
+        setWarningMessage(
+          `Product details saved, but stock update failed. Please try again.`
+        );
+        onSuccess();
+        setTimeout(() => {
+          handleClose(false);
+        }, 4000);
+      } else {
+        setServerError('message' in catalogResult ? catalogResult.message : 'Failed to update product.');
+      }
+    } catch (error) {
+      console.error('[EditProductDialog] Submit error:', error);
+      setServerError('An unexpected error occurred. Please try again.');
     }
   };
 
@@ -130,14 +164,12 @@ export function EditProductDialog({ product, onSuccess, open, onOpenChange }: Ed
         </DialogHeader>
 
         <form onSubmit={handleSubmit(onSubmit)} noValidate className="mt-2 space-y-4">
-          {/* Server error */}
           {serverError && (
             <div className="rounded-md border border-[var(--status-error)]/20 bg-[var(--status-error)]/10 p-3 text-sm text-[var(--status-error)]">
               {serverError}
             </div>
           )}
 
-          {/* Success message */}
           {successMessage && (
             <div className="flex items-center gap-2 rounded-md border border-[var(--status-success)]/20 bg-[var(--status-success)]/10 p-3 text-sm text-[var(--status-success)]">
               <CheckCircle2 className="h-4 w-4 flex-shrink-0" />
@@ -145,7 +177,13 @@ export function EditProductDialog({ product, onSuccess, open, onOpenChange }: Ed
             </div>
           )}
 
-          {/* Row: Name + Brand */}
+          {warningMessage && (
+            <div className="flex items-center gap-2 rounded-md border border-yellow-500/20 bg-yellow-500/10 p-3 text-sm text-yellow-600">
+              <AlertTriangle className="h-4 w-4 flex-shrink-0" />
+              {warningMessage}
+            </div>
+          )}
+
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <Input
@@ -165,7 +203,6 @@ export function EditProductDialog({ product, onSuccess, open, onOpenChange }: Ed
             </div>
           </div>
 
-          {/* Row: Category + Price */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <Input
@@ -188,7 +225,6 @@ export function EditProductDialog({ product, onSuccess, open, onOpenChange }: Ed
             </div>
           </div>
 
-          {/* Image URL */}
           <div>
             <Input
               label="Image URL"
@@ -199,7 +235,6 @@ export function EditProductDialog({ product, onSuccess, open, onOpenChange }: Ed
             />
           </div>
 
-          {/* Description */}
           <div>
             <label
               htmlFor="edit-description"
@@ -217,7 +252,39 @@ export function EditProductDialog({ product, onSuccess, open, onOpenChange }: Ed
             <FieldError message={errors.description?.message} />
           </div>
 
-          {/* In Stock Toggle */}
+          <div className="rounded-lg border border-border bg-muted/30 px-4 py-3 space-y-3">
+            <div className="flex items-center gap-3">
+              <div className="flex h-8 w-8 items-center justify-center rounded-md bg-brand-primary/10">
+                <Package className="h-4 w-4 text-brand-primary" />
+              </div>
+              <div className="flex-1">
+                <label
+                  htmlFor="stock-quantity"
+                  className="block text-sm font-medium text-foreground"
+                >
+                  Stock Quantity
+                </label>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Real-time inventory from PostgreSQL
+                </p>
+              </div>
+              {isLoadingStock && (
+                <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+              )}
+            </div>
+            <Input
+              id="stock-quantity"
+              type="number"
+              min="0"
+              step="1"
+              placeholder="Enter quantity"
+              value={stockQuantity}
+              onChange={(e) => setStockQuantity(Math.max(0, parseInt(e.target.value) || 0))}
+              disabled={isLoadingStock}
+              className="bg-background"
+            />
+          </div>
+
           <div className="flex items-center justify-between rounded-lg border border-border bg-muted/30 px-4 py-3">
             <div>
               <p className="text-sm font-medium text-foreground">In Stock</p>
@@ -245,7 +312,7 @@ export function EditProductDialog({ product, onSuccess, open, onOpenChange }: Ed
             </Button>
             <Button
               type="submit"
-              disabled={isSubmitting}
+              disabled={isSubmitting || isLoadingStock}
               className="min-w-[130px]"
             >
               {isSubmitting ? (

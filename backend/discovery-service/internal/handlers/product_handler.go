@@ -43,27 +43,43 @@ type CacheRepository interface {
 }
 
 type mongoRepo struct{}
+
 func (m *mongoRepo) CreateProduct(p *models.Product) error { return repository.CreateProduct(p) }
-func (m *mongoRepo) GetProducts(f bson.M, p int64, l int64) ([]models.Product, error) { return repository.GetProducts(f, p, l) }
+func (m *mongoRepo) GetProducts(f bson.M, p int64, l int64) ([]models.Product, error) {
+	return repository.GetProducts(f, p, l)
+}
 func (m *mongoRepo) CountProducts(f bson.M) (int64, error) { return repository.CountProducts(f) }
-func (m *mongoRepo) GetProductByID(id string) (*models.Product, error) { return repository.GetProductByID(id) }
-func (m *mongoRepo) UpdateProduct(id string, p *models.Product) error { return repository.UpdateProduct(id, p) }
+func (m *mongoRepo) GetProductByID(id string) (*models.Product, error) {
+	return repository.GetProductByID(id)
+}
+func (m *mongoRepo) UpdateProduct(id string, p *models.Product) error {
+	return repository.UpdateProduct(id, p)
+}
 func (m *mongoRepo) DeleteProduct(id string) error { return repository.DeleteProduct(id) }
 
 type noOpProducer struct{}
+
 func (n *noOpProducer) PublishProductEvent(et domain.EventType, p *models.Product) error { return nil }
 
 type redisCache struct{ client *redis.Client }
-func (r *redisCache) Get(ctx context.Context, key string) (string, error) { return r.client.Get(ctx, key).Result() }
+
+func (r *redisCache) Get(ctx context.Context, key string) (string, error) {
+	return r.client.Get(ctx, key).Result()
+}
 func (r *redisCache) Set(ctx context.Context, key string, value interface{}, exp time.Duration) error {
 	bytes, _ := json.Marshal(value)
 	return r.client.Set(ctx, key, bytes, exp).Err()
 }
-func (r *redisCache) Delete(ctx context.Context, key string) error { return r.client.Del(ctx, key).Err() }
+func (r *redisCache) Delete(ctx context.Context, key string) error {
+	return r.client.Del(ctx, key).Err()
+}
 
 type noOpCache struct{}
+
 func (n *noOpCache) Get(ctx context.Context, key string) (string, error) { return "", redis.Nil }
-func (n *noOpCache) Set(ctx context.Context, key string, value interface{}, exp time.Duration) error { return nil }
+func (n *noOpCache) Set(ctx context.Context, key string, value interface{}, exp time.Duration) error {
+	return nil
+}
 func (n *noOpCache) Delete(ctx context.Context, key string) error { return nil }
 
 var Repo ProductRepository = &mongoRepo{}
@@ -110,7 +126,7 @@ func CreateProduct(c *gin.Context) {
 func GetProducts(c *gin.Context) {
 	// 1. Generate a deterministic Cache Key based on the exact URL query string
 	cacheKey := "products:search:" + c.Request.URL.Query().Encode()
-	
+
 	// 2. Fast Cache Check (Timeout after 200ms so we don't block the user if Redis hangs)
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
@@ -120,7 +136,7 @@ func GetProducts(c *gin.Context) {
 		// CACHE HIT! Return immediately.
 		var response PaginatedResponse
 		_ = json.Unmarshal([]byte(cachedData), &response)
-		
+
 		c.Header("Access-Control-Expose-Headers", "X-Total-Count, X-Cache")
 		c.Header("X-Total-Count", strconv.FormatInt(response.TotalCount, 10))
 		c.Header("X-Cache", "HIT") // Tell the frontend it came from memory
@@ -166,9 +182,25 @@ func GetProducts(c *gin.Context) {
 		filter["$and"] = searchConditions
 	}
 
+	if ids := c.Query("ids"); ids != "" {
+		idList := strings.Split(ids, ",")
+		var objectIdList []primitive.ObjectID
+		for _, idStr := range idList {
+			idStr = strings.TrimSpace(idStr)
+			if oid, err := primitive.ObjectIDFromHex(idStr); err == nil {
+				objectIdList = append(objectIdList, oid)
+			}
+		}
+		if len(objectIdList) > 0 {
+			filter["_id"] = bson.M{"$in": objectIdList}
+		}
+	}
+
 	page, _ := strconv.ParseInt(c.DefaultQuery("page", "1"), 10, 64)
 	limit, _ := strconv.ParseInt(c.DefaultQuery("limit", "10"), 10, 64)
-	if limit > 100 { limit = 100 }
+	if limit > 100 {
+		limit = 100
+	}
 
 	products, err := Repo.GetProducts(filter, page, limit)
 	if err != nil {
@@ -186,10 +218,10 @@ func GetProducts(c *gin.Context) {
 	go func() {
 		bgCtx, bgCancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer bgCancel()
-		
+
 		payload := PaginatedResponse{Products: products, TotalCount: totalCount}
 		// Expire the list cache every 3 minutes (Eventual Consistency)
-		_ = Cache.Set(bgCtx, cacheKey, payload, 3*time.Minute) 
+		_ = Cache.Set(bgCtx, cacheKey, payload, 3*time.Minute)
 	}()
 
 	c.Header("Access-Control-Expose-Headers", "X-Total-Count, X-Cache")

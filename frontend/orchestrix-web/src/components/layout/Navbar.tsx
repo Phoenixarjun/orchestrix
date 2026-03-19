@@ -7,6 +7,7 @@ import { useTheme } from "next-themes";
 import { useEffect, useState } from "react";
 import { SearchBar } from "@/components/navigation/SearchBar";
 import { useAuthHydration } from "@/features/auth/store/authStore";
+import { useCartHydration } from "@/features/cart/store/cartStore";
 import { getProfile } from "@/features/profile/api/profile";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -25,6 +26,7 @@ export function Navbar() {
   const [mounted, setMounted] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const { isHydrated, isAuthenticated, user, logout, token, profileImageUrl, setProfileImageUrl } = useAuthHydration();
+  const { totalItems, isHydrated: isCartHydrated, clearCart: clearCartAsync } = useCartHydration();
   const [isLoadingProfile, setIsLoadingProfile] = useState(false);
 
   useEffect(() => {
@@ -92,12 +94,14 @@ export function Navbar() {
             </button>
           )}
           
-          {isHydrated && isAuthenticated && (
-            <Link href="/cart" className="relative p-2 rounded-md hover:bg-muted text-foreground">
-              <ShoppingCart className="h-5 w-5" />
-              <span className="absolute top-1 right-1 h-2 w-2 rounded-full bg-brand-accent animate-pulse" />
-            </Link>
-          )}
+          <Link href="/cart" className="relative p-2 rounded-md hover:bg-muted text-foreground">
+            <ShoppingCart className="h-5 w-5" />
+            {isCartHydrated && totalItems > 0 && (
+              <span className="absolute -top-1 -right-1 flex items-center justify-center min-w-[20px] h-5 px-1.5 text-xs font-bold rounded-full bg-brand-accent text-white">
+                {totalItems > 99 ? "99+" : totalItems}
+              </span>
+            )}
+          </Link>
           
           {/* AUTHENTICATION UI */}
           {!isHydrated ? (
@@ -140,7 +144,7 @@ export function Navbar() {
                   <>
                     <DropdownMenuSeparator className="my-1" />
                     <DropdownMenuItem asChild className="p-3 cursor-pointer rounded-md transition-colors hover:bg-brand-accent/10 focus:bg-brand-accent/10">
-                      <Link href="/admin" className="flex items-center justify-between w-full">
+                      <Link href="/admin-dashboard/products" className="flex items-center justify-between w-full">
                         <div className="flex items-center">
                           <ShieldCheck className="mr-3 h-4 w-4 text-brand-accent" />
                           <span className="font-semibold text-brand-accent">Admin Panel</span>
@@ -154,6 +158,7 @@ export function Navbar() {
                 )}
                 <DropdownMenuSeparator className="my-1" />
                 <DropdownMenuItem onClick={() => {
+                  clearCartAsync();
                   logout();
                   window.location.href = '/login';
                 }} className="p-3 cursor-pointer rounded-md text-status-error focus:text-status-error focus:bg-status-error/10 hover:bg-status-error/10 transition-colors">
@@ -187,7 +192,7 @@ export function Navbar() {
               <>
                 <div className="border-t border-border pt-2" />
                 <Link
-                  href="/admin"
+                  href="/admin-dashboard/products"
                   className="flex items-center gap-2 text-sm font-semibold text-brand-accent transition-colors"
                   onClick={() => setIsMobileMenuOpen(false)}
                 >

@@ -52,6 +52,7 @@ export async function getProducts(params?: ProductQueryParams): Promise<Product[
       description: p.description || "",
       price: p.price || 0,
       inStock: p.inStock ?? true,
+      availableQuantity: p.availableQuantity ?? p.stock ?? 0,
       imageUrl: p.imageUrl || p.image_url || p.ImageURL || "",
     }));
   } catch (error) {

@@ -22,6 +22,7 @@ export async function getProductById(id: string): Promise<Product | null> {
       description: p.description || "",
       price: p.price || 0,
       inStock: p.inStock ?? true,
+      availableQuantity: p.availableQuantity ?? p.stock ?? 0,
       imageUrl: p.imageUrl || "",
     };
   } catch (error) {

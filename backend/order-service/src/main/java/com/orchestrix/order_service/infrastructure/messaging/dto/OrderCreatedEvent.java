@@ -6,7 +6,8 @@ import java.util.List;
 public record OrderCreatedEvent(
         String orderId,
         String customerId,
+        String shippingAddressId,
         BigDecimal totalAmount,
-        List<OrderItemEventDto> items // Add this!
+        List<OrderItemEventDto> items
 ) {
 }

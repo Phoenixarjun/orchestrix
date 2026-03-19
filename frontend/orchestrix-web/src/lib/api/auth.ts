@@ -6,43 +6,51 @@ import { isRedirectError } from 'next/dist/client/components/redirect-error';
 import type { LoginFormData, RegisterFormData } from '@/lib/schema/auth.schema';
 import { authResponseSchema } from '@/lib/schema/auth.schema';
 
-// Must be the full absolute URL to the API Gateway — never a relative path.
-// A relative path like '/api/auth/...' would resolve to the Next.js server, not Spring Boot.
 const API_URL = process.env.NEXT_PUBLIC_API_GATEWAY_URL ?? 'http://localhost:8000';
 
 const COOKIE_NAME = 'orchestrix_token';
-const COOKIE_MAX_AGE = 60 * 60 * 24 * 7; // 7 days in seconds
+const COOKIE_MAX_AGE = 60 * 60 * 24 * 7;
 
-// ── Shared cookie setter (Server-side httpOnly) ───────────────────────────────
 async function setAuthCookie(token: string): Promise<void> {
   const cookieStore = await cookies();
   cookieStore.set(COOKIE_NAME, token, {
-    httpOnly: true,      // JS cannot read this — immune to XSS attacks
-    secure: process.env.NODE_ENV === 'production', // HTTPS-only in prod
-    sameSite: 'lax',    // CSRF protection
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
     maxAge: COOKIE_MAX_AGE,
     path: '/',
   });
 }
 
-// ── Clear auth cookie on logout ───────────────────────────────────────────────
 export async function clearAuthCookie(): Promise<void> {
   const cookieStore = await cookies();
   cookieStore.delete(COOKIE_NAME);
 }
 
-// ── Shared types ──────────────────────────────────────────────────────────────
 export type AuthActionResult =
   | { success: true; token: string; role: string }
   | { success: false; message: string };
 
-// ── Login Server Action ───────────────────────────────────────────────────────
+async function parseResponse<T>(response: Response): Promise<{ ok: boolean; data?: T; error?: string }> {
+  const text = await response.text();
+  
+  if (!text.trim()) {
+    return { ok: response.ok, error: 'Empty response from server' };
+  }
+  
+  try {
+    const json = JSON.parse(text) as T;
+    return { ok: response.ok, data: json };
+  } catch {
+    return { ok: false, error: 'Invalid JSON response' };
+  }
+}
+
 export async function loginAction(data: LoginFormData): Promise<AuthActionResult> {
   try {
     const response = await fetch(`${API_URL}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      // Only send email + password. Never send extra fields the backend doesn't expect.
       body: JSON.stringify({
         email: data.email,
         password: data.password,
@@ -50,31 +58,29 @@ export async function loginAction(data: LoginFormData): Promise<AuthActionResult
       cache: 'no-store',
     });
 
-    const json: unknown = await response.json();
+    const result = await parseResponse<Record<string, unknown>>(response);
 
-    if (!response.ok) {
-      // Surface the exact `message` from Spring Boot's GlobalExceptionHandler
-      const errorMessage =
-        (json as { message?: string })?.message ??
-        'Invalid credentials. Please try again.';
+    if (!result.ok || !result.data) {
+      let errorMessage = 'Invalid credentials. Please try again.';
+      if (result.error) {
+        errorMessage = result.error;
+      } else if (result.data && 'message' in result.data) {
+        errorMessage = String(result.data.message);
+      }
       return { success: false, message: errorMessage };
     }
 
-    // Validate the response shape before touching the token
-    const parsed = authResponseSchema.safeParse(json);
+    const parsed = authResponseSchema.safeParse(result.data);
     if (!parsed.success) {
-      console.error('[Auth] Unexpected login response shape:', json);
+      console.error('[Auth] Unexpected login response shape:', result.data);
       return { success: false, message: 'Unexpected response from server. Please try again.' };
     }
 
     await setAuthCookie(parsed.data.token);
-
-    // Return the token to the client so Zustand can sync it
     return { success: true, token: parsed.data.token, role: parsed.data.role };
 
   } catch (error: unknown) {
-    // In Next.js 15, redirect() throws a special internal error that must re-propagate.
-    if (isRedirectError(error)) throw error;
+    if (isRedirectError(error as Error)) throw error;
 
     const message =
       error instanceof Error
@@ -84,14 +90,11 @@ export async function loginAction(data: LoginFormData): Promise<AuthActionResult
   }
 }
 
-// ── Register Server Action ────────────────────────────────────────────────────
 export async function registerAction(data: RegisterFormData): Promise<AuthActionResult> {
   try {
     const response = await fetch(`${API_URL}/api/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      // confirmPassword is a UI-only concept — NEVER send it to the backend.
-      // The backend RegisterRequest DTO only has { email, password }.
       body: JSON.stringify({
         email: data.email,
         password: data.password,
@@ -99,28 +102,29 @@ export async function registerAction(data: RegisterFormData): Promise<AuthAction
       cache: 'no-store',
     });
 
-    const json: unknown = await response.json();
+    const result = await parseResponse<Record<string, unknown>>(response);
 
-    if (!response.ok) {
-      const errorMessage =
-        (json as { message?: string })?.message ??
-        'Registration failed. Please try again.';
+    if (!result.ok || !result.data) {
+      let errorMessage = 'Registration failed. Please try again.';
+      if (result.error) {
+        errorMessage = result.error;
+      } else if (result.data && 'message' in result.data) {
+        errorMessage = String(result.data.message);
+      }
       return { success: false, message: errorMessage };
     }
 
-    const parsed = authResponseSchema.safeParse(json);
+    const parsed = authResponseSchema.safeParse(result.data);
     if (!parsed.success) {
-      console.error('[Auth] Unexpected register response shape:', json);
+      console.error('[Auth] Unexpected register response shape:', result.data);
       return { success: false, message: 'Unexpected response from server. Please try again.' };
     }
 
     await setAuthCookie(parsed.data.token);
-
-    // Return the token to the client so Zustand can sync it
     return { success: true, token: parsed.data.token, role: parsed.data.role };
 
   } catch (error: unknown) {
-    if (isRedirectError(error)) throw error;
+    if (isRedirectError(error as Error)) throw error;
 
     const message =
       error instanceof Error

@@ -8,6 +8,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
@@ -24,9 +25,14 @@ public class JwtAuthenticationFilter implements GlobalFilter {
 
     private static final Logger log = LoggerFactory.getLogger(JwtAuthenticationFilter.class);
 
-    private static final List<String> PUBLIC_ENDPOINTS = List.of(
-            "/api/auth",
-            "/api/products"
+    private static final List<String> PUBLIC_GET_ENDPOINTS = List.of(
+            "/api/products",
+            "/api/inventory"
+    );
+
+    private static final List<String> PUBLIC_POST_ENDPOINTS = List.of(
+            "/api/auth/login",
+            "/api/auth/register"
     );
 
     @Value("${application.security.jwt.secret-key:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}")
@@ -45,7 +51,15 @@ public class JwtAuthenticationFilter implements GlobalFilter {
 
         // 2. Check if the endpoint is public
         String path = exchange.getRequest().getURI().getPath();
-        boolean isPublicEndpoint = PUBLIC_ENDPOINTS.stream().anyMatch(path::startsWith);
+        HttpMethod method = exchange.getRequest().getMethod();
+        
+        boolean isPublicGetEndpoint = PUBLIC_GET_ENDPOINTS.stream()
+                .anyMatch(publicPath -> path.startsWith(publicPath) && method == HttpMethod.GET);
+        
+        boolean isPublicPostEndpoint = PUBLIC_POST_ENDPOINTS.stream()
+                .anyMatch(publicPath -> path.equals(publicPath) && method == HttpMethod.POST);
+        
+        boolean isPublicEndpoint = isPublicGetEndpoint || isPublicPostEndpoint;
 
         // 3. Check if the user sent a JWT token
         String authHeader = mutatedExchange.getRequest().getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
@@ -93,7 +107,7 @@ public class JwtAuthenticationFilter implements GlobalFilter {
                 return mutatedExchange.getResponse().setComplete();
             }
         } else if (!isPublicEndpoint) {
-            log.warn("Missing Authorization Header for protected endpoint: {}", path);
+            log.warn("Missing Authorization Header for protected endpoint: {} [Method: {}]", path, method);
             mutatedExchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
             return mutatedExchange.getResponse().setComplete();
         }

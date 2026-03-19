@@ -15,6 +15,7 @@ export interface ProductResponse {
   price: number;
   imageUrl: string | null;
   inStock: boolean;
+  availableQuantity?: number;
 }
 
 export interface CreateProductRequest {
