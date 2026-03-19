@@ -34,6 +34,9 @@ public class GatewayConfig {
                         
                 .route("payment-service", r -> r.path("/api/wallets/**")
                         .uri("http://localhost:9006"))
+
+                .route("inventory-service", r -> r.path("/api/inventory/**")
+                        .uri("http://localhost:9005"))
                 .build();
     }
 
@@ -41,7 +44,7 @@ public class GatewayConfig {
     public CorsWebFilter corsWebFilter() {
         CorsConfiguration corsConfig = new CorsConfiguration();
 
-        corsConfig.setAllowedOrigins(List.of("http://localhost:3000"));
+        corsConfig.setAllowedOrigins(List.of("http://localhost:3002"));
         corsConfig.setAllowedHeaders(List.of("*"));
         corsConfig.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
         corsConfig.setAllowCredentials(true);

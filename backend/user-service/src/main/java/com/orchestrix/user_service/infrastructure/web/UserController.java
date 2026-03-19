@@ -11,6 +11,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -35,6 +36,11 @@ public class UserController {
     }
 
     // --- ADDRESS ENDPOINTS ---
+
+    @GetMapping("/addresses")
+    public ResponseEntity<List<AddressDto>> getAddresses(@RequestHeader("X-User-Id") String authId) {
+        return ResponseEntity.ok(userService.getAddresses(authId));
+    }
 
     @PostMapping("/addresses")
     public ResponseEntity<AddressDto> addAddress(

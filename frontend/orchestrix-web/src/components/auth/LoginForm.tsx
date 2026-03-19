@@ -6,6 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuthStore } from '@/features/auth/store/authStore';
+import { useCartStore } from '@/features/cart/store/cartStore';
 import { Eye, EyeOff, LogIn } from 'lucide-react';
 import { loginSchema, type LoginFormData } from '@/lib/schema/auth.schema';
 import { loginAction } from '@/lib/api/auth';
@@ -15,6 +16,7 @@ import { Button } from '@/components/ui/Button';
 export function LoginForm() {
   const router = useRouter();
   const setAuth = useAuthStore((state) => state.setAuth);
+  const cartStore = useCartStore();
   const [showPassword, setShowPassword] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
 
@@ -30,19 +32,31 @@ export function LoginForm() {
     setServerError(null);
     const result = await loginAction(data);
     
-    if (result && !result.success) {
+    if (!result) {
+      setServerError('An unexpected error occurred. Please try again.');
+      return;
+    }
+
+    if (!result.success) {
       setServerError(result.message);
-    } else if (result && result.success) {
-      // Save token in Zustand for the Navbar UI to update
+    } else if (result.success) {
       setAuth(result.token);
       
-      // Role-based post-login redirect
+      const guestItems = cartStore.items;
+      
+      if (guestItems.length > 0) {
+        await cartStore.mergeGuestCart(result.token, guestItems);
+      }
+      
+      await cartStore.fetchCartFromBackend(result.token);
+
       const redirectMap: Record<string, string> = {
-        ROLE_ADMIN: '/admin',
+        ROLE_ADMIN: '/admin-dashboard/products',
         ROLE_BPO: '/bpo/dashboard',
         ROLE_CUSTOMER: '/',
       };
-      router.push(redirectMap[result.role] ?? '/');
+      const normalizedRole = result.role?.toUpperCase() ?? 'ROLE_CUSTOMER';
+      router.push(redirectMap[normalizedRole] ?? '/');
     }
   };
 
