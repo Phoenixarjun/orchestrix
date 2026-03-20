@@ -10,6 +10,7 @@ import com.orchestrix.payment_service.service.PaymentService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Slf4j
 @Service
@@ -20,12 +21,15 @@ public class PaymentServiceImpl implements PaymentService {
     private final TransactionLedgerRepository ledgerRepository;
 
     @Override
+    @Transactional
     public PaymentProcessedEvent process(ProcessPaymentCommand command) {
         log.info("[PAYMENT_SVC] [PROCESS_PAYMENT] | action=\"evaluate_funds\" entity=\"Order\" entity_id=\"{}\" amount=\"{}\" customer_id=\"{}\" status=\"PENDING\"",
                 command.orderId(), command.totalAmount(), command.customerId());
 
-        // 1. Fetch the Wallet
-        Wallet wallet = walletRepository.findById(command.customerId()).orElse(null);
+        // 1. Fetch the Wallet with a PESSIMISTIC WRITE lock.
+        //    This serialises concurrent checkouts for the same customer,
+        //    preventing a double-spend where two threads read the same balance.
+        Wallet wallet = walletRepository.findByIdWithLock(command.customerId()).orElse(null);
 
         // 2. Validate Wallet Exists
         if (wallet == null) {

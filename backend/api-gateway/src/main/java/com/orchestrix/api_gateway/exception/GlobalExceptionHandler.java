@@ -1,5 +1,6 @@
 package com.orchestrix.api_gateway.exception;
 
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ControllerAdvice;
@@ -12,6 +13,7 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+@Slf4j
 @ControllerAdvice
 public class GlobalExceptionHandler {
 
@@ -24,11 +26,12 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, Object>> handleGenericException(Exception ex, ServerWebExchange exchange) {
         String path = exchange != null ? exchange.getRequest().getURI().getPath() : "unknown";
-        
+
         if (ex.getCause() instanceof ConnectException || (ex.getMessage() != null && ex.getMessage().contains("Connection refused"))) {
-             return handleServiceUnavailable(ex, exchange);
+            return handleServiceUnavailable(ex, exchange);
         }
 
+        log.error("Unhandled Gateway Exception on path: {}", path, ex);
         return buildErrorResponse(HttpStatus.INTERNAL_SERVER_ERROR, "Internal Server Error", "An unexpected gateway error occurred", path);
     }
 

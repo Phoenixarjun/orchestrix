@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { jwtDecode } from 'jwt-decode';
 import { useState, useEffect } from 'react';
+import { useCartStore } from '@/features/cart/store/cartStore';
 
 // ==========================================
 // TYPESCRIPT INTERFACES
@@ -75,7 +76,9 @@ export const useAuthStore = create<AuthState>()(
       },
 
       logout: () => {
-        // Clear state and localStorage
+        // Clear local cart state FIRST (preserves Redis backend cart)
+        useCartStore.getState().clearLocalState();
+        // Then clear auth state
         set({ token: null, user: null, profileImageUrl: null, isAuthenticated: false });
         // NOTE: In Next.js App Router, true logout also requires clearing the httpOnly cookie via a Server Action or Route Handler!
       },
