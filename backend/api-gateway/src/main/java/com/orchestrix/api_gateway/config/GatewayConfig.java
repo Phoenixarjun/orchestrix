@@ -1,5 +1,6 @@
 package com.orchestrix.api_gateway.config;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cloud.gateway.route.RouteLocator;
 import org.springframework.cloud.gateway.route.builder.RouteLocatorBuilder;
 import org.springframework.context.annotation.Bean;
@@ -14,29 +15,48 @@ import java.util.List;
 @Configuration
 public class GatewayConfig {
 
+    @Value("${services.auth.url}")
+    private String authServiceUrl;
+
+    @Value("${services.catalog.url}")
+    private String catalogServiceUrl;
+
+    @Value("${services.user.url}")
+    private String userServiceUrl;
+
+    @Value("${services.order.url}")
+    private String orderServiceUrl;
+
+    @Value("${services.payment.url}")
+    private String paymentServiceUrl;
+
+    @Value("${services.inventory.url}")
+    private String inventoryServiceUrl;
+
     @Bean
     public RouteLocator gatewayRoutes(RouteLocatorBuilder builder) {
         return builder.routes()
                 .route("auth-service", r -> r.path("/api/auth/**")
-                        .uri("http://localhost:9001"))
+                        .uri(authServiceUrl))
 
-                .route("discovery-service", r -> r.path("/api/products/**")
-                        .uri("http://localhost:9002"))
+                // Renamed from "discovery-service" to match the actual target service
+                .route("catalog-service", r -> r.path("/api/products/**")
+                        .uri(catalogServiceUrl))
 
                 .route("user-service", r -> r.path("/api/users/**")
-                        .uri("http://localhost:8083"))
+                        .uri(userServiceUrl))
 
                 .route("cart-service", r -> r.path("/api/cart/**")
-                        .uri("http://localhost:9003"))
+                        .uri(orderServiceUrl))
 
                 .route("order-service", r -> r.path("/api/orders/**")
-                        .uri("http://localhost:9003"))
-                        
+                        .uri(orderServiceUrl))
+
                 .route("payment-service", r -> r.path("/api/wallets/**")
-                        .uri("http://localhost:9006"))
+                        .uri(paymentServiceUrl))
 
                 .route("inventory-service", r -> r.path("/api/inventory/**")
-                        .uri("http://localhost:9005"))
+                        .uri(inventoryServiceUrl))
                 .build();
     }
 
@@ -44,7 +64,7 @@ public class GatewayConfig {
     public CorsWebFilter corsWebFilter() {
         CorsConfiguration corsConfig = new CorsConfiguration();
 
-        corsConfig.setAllowedOrigins(List.of("http://localhost:3002"));
+        corsConfig.setAllowedOrigins(List.of("http://localhost:3000"));
         corsConfig.setAllowedHeaders(List.of("*"));
         corsConfig.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
         corsConfig.setAllowCredentials(true);

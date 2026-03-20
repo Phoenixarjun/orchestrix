@@ -36,14 +36,13 @@ public class SagaTimeoutSweeper {
         log.info("[SAGA-ORCHESTRATOR] [TIMEOUT_SWEEPER] | action=\"sweep_sagas\" status=\"RUNNING\" message=\"Checking for orphaned sagas\"");
 
         Instant timeoutThreshold = Instant.now().minus(5, ChronoUnit.MINUTES);
-        
-        List<SagaInstance> stuckSagas = sagaRepository.findAll().stream()
-                .filter(saga -> {
-                    Instant lastUpdate = saga.getUpdatedAt() != null ? saga.getUpdatedAt() : saga.getCreatedAt();
-                    return lastUpdate != null && lastUpdate.isBefore(timeoutThreshold);
-                })
-                .filter(saga -> saga.getStatus() == SagaStatus.PENDING_INVENTORY || saga.getStatus() == SagaStatus.PENDING_PAYMENT)
-                .toList();
+
+        // Push the filter predicate down to the DB instead of loading the full table.
+        // This avoids an OOM/GC storm once the saga table grows large.
+        List<SagaInstance> stuckSagas = sagaRepository.findStuckSagas(
+                List.of(SagaStatus.PENDING_INVENTORY, SagaStatus.PENDING_PAYMENT),
+                timeoutThreshold
+        );
                 
         if (stuckSagas.isEmpty()) return;
         

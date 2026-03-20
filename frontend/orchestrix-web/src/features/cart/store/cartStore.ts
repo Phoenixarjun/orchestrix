@@ -3,9 +3,14 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 import { useState, useEffect, useRef } from 'react';
 import { useAuthHydration } from '@/features/auth/store/authStore';
 import { fetchProductsByIds } from '@/features/products/api/fetchProductsByIds';
-import { updateItemQuantityBackend, removeItemBackend, clearCartBackend } from '@/features/cart/api/cart.api';
-
-const API_URL = process.env.NEXT_PUBLIC_API_GATEWAY_URL ?? 'http://localhost:8000';
+import {
+  updateItemQuantityBackend,
+  removeItemBackend,
+  clearCartBackend,
+  syncCartBackend,
+  mergeCartBackend,
+  fetchCartBackend,
+} from '@/features/cart/api/cart.api';
 
 export interface CartItem {
   productId: string;
@@ -22,6 +27,7 @@ export interface CartState {
   removeItem: (productId: string, token?: string | null) => Promise<boolean>;
   updateQuantity: (productId: string, quantity: number, token?: string | null) => Promise<boolean>;
   clearCart: (token?: string | null) => Promise<boolean>;
+  clearLocalState: () => void;
   getTotalItems: () => number;
   getSubtotal: () => number;
   syncWithBackend: (token: string) => Promise<boolean>;
@@ -133,6 +139,13 @@ export const useCartStore = create<CartState>()(
         return true;
       },
 
+      clearLocalState: () => {
+        set({ items: [], guestId: generateGuestId() });
+        if (typeof window !== 'undefined') {
+          localStorage.removeItem('orchestrix-cart');
+        }
+      },
+
       getTotalItems: () => {
         const items = get().items;
         if (!Array.isArray(items)) return 0;
@@ -147,117 +160,56 @@ export const useCartStore = create<CartState>()(
 
       syncWithBackend: async (token) => {
         if (!token) return false;
-
         const currentItems = get().items;
         const items = Array.isArray(currentItems) ? currentItems : [];
         const { guestId } = get();
-
-        try {
-          const response = await fetch(
-            `${API_URL}/api/cart`,
-            {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${token}`,
-              },
-              body: JSON.stringify({ items, guestId }),
-            }
-          );
-
-          if (response.ok) {
-            return true;
-          }
-          console.warn('[Cart] Sync failed with status:', response.status);
-          return false;
-        } catch (error) {
-          console.warn('[Cart] Sync error:', error);
-          return false;
-        }
+        return syncCartBackend(token, { items, guestId });
       },
 
       mergeGuestCart: async (token, guestCart) => {
         if (!token || !guestCart || guestCart.length === 0) return false;
-
-        try {
-          const response = await fetch(
-            `${API_URL}/api/cart/merge`,
-            {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${token}`,
-              },
-              body: JSON.stringify({ items: guestCart }),
-            }
-          );
-
-          if (response.ok) {
-            set({ items: [] });
-            return true;
-          }
-          return false;
-        } catch (error) {
-          console.warn('[Cart] Merge error:', error);
-          return false;
-        }
+        const success = await mergeCartBackend(token, guestCart);
+        if (success) set({ items: [] });
+        return success;
       },
 
       fetchCartFromBackend: async (token) => {
         if (!token) return false;
 
-        try {
-          const response = await fetch(
-            `${API_URL}/api/cart`,
-            {
-              method: 'GET',
-              headers: {
-                'Authorization': `Bearer ${token}`,
-              },
-            }
-          );
+        const backendItems = await fetchCartBackend(token);
+        if (backendItems === null) return false;
 
-          if (response.ok) {
-            const data = await response.json();
-            const backendItems = data.items || {};
-            const rawItems: Array<{ productId: string; quantity: number }> = Object.entries(backendItems).map(([productId, quantity]) => ({
-              productId,
-              quantity: quantity as number,
-            }));
+        const rawItems = Object.entries(backendItems).map(([productId, quantity]) => ({
+          productId,
+          quantity: quantity as number,
+        }));
 
-            if (rawItems.length === 0) {
-              set({ items: [] });
-              return true;
-            }
-
-            const productIds = rawItems.map(item => item.productId);
-            const productMap = await fetchProductsByIds(productIds);
-
-            const enrichedItems: CartItem[] = [];
-            for (const rawItem of rawItems) {
-              const product = productMap.get(rawItem.productId);
-              if (product) {
-                enrichedItems.push({
-                  productId: rawItem.productId,
-                  name: product.name,
-                  price: product.price,
-                  quantity: rawItem.quantity,
-                  imageUrl: product.imageUrl,
-                });
-              } else {
-                console.warn(`[Cart] Product not found in catalog: ${rawItem.productId}`);
-              }
-            }
-
-            set({ items: enrichedItems });
-            return true;
-          }
-          console.warn('[Cart] Fetch failed with status:', response.status);
-          return false;
-        } catch (error) {
-          console.warn('[Cart] Fetch error:', error);
-          return false;
+        if (rawItems.length === 0) {
+          set({ items: [] });
+          return true;
         }
+
+        const productIds = rawItems.map((item) => item.productId);
+        const productMap = await fetchProductsByIds(productIds);
+
+        const enrichedItems: CartItem[] = [];
+        for (const rawItem of rawItems) {
+          const product = productMap.get(rawItem.productId);
+          if (product) {
+            enrichedItems.push({
+              productId: rawItem.productId,
+              name: product.name,
+              price: product.price,
+              quantity: rawItem.quantity,
+              imageUrl: product.imageUrl,
+            });
+          } else {
+            console.warn(`[Cart] Product not found in catalog: ${rawItem.productId}`);
+          }
+        }
+
+        set({ items: enrichedItems });
+        return true;
       },
     }),
     {

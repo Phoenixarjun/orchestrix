@@ -1,5 +1,7 @@
 import { Product } from "../types/product.types";
 
+const API_URL = process.env.NEXT_PUBLIC_API_GATEWAY_URL ?? "http://localhost:8000";
+
 export interface ProductQueryParams {
   category?: string;
   brand?: string;
@@ -24,7 +26,7 @@ export async function getProducts(params?: ProductQueryParams): Promise<Product[
     if (params?.maxPrice) query.append("maxPrice", params.maxPrice);
     if (params?.sort) query.append("sort", params.sort);
 
-    const url = `http://localhost:8000/api/products?${query.toString()}`;
+    const url = `${API_URL}/api/products?${query.toString()}`;
     
     // We use next: { revalidate: 30 } so ISR caches the catalog short term 
     // but refreshes without total full rebuilds.
