@@ -1,0 +1,41 @@
+server:
+  port: 9003
+
+spring:
+  application:
+    name: order-service
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6380}
+      database: 0
+      timeout: 2000ms
+
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:5432/order_db
+    username: ${DB_USER:order_user}
+    password: ${DB_PASSWORD:order_password}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: true
+
+  kafka:
+    bootstrap-servers: localhost:9092
+    consumer:
+      group-id: order-service-group
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      producer:
+        key-serializer: org.apache.kafka.common.serialization.StringSerializer
+        value-serializer: org.apache.kafka.common.serialization.StringSerializer
+        acks: all
+      properties:
+        spring.json.trusted.packages: "com.orchestrix.*"
+        spring.json.value.default.type: com.orchestrix.order_service.infrastructure.messaging.dto.ProductEvent

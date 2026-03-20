@@ -1,0 +1,215 @@
+services:
+  # ----------------------------------------
+  # 1. Order DB (For Order Intake Service)
+  # ----------------------------------------
+  postgres-order:
+    image: postgres:16-alpine
+    container_name: orchestrix-db-order
+    environment:
+      POSTGRES_USER: order_user
+      POSTGRES_PASSWORD: order_password
+      POSTGRES_DB: order_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_order_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U order_user -d order_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ----------------------------------------
+  # 2. Saga DB (For Orchestrator Service)
+  # ----------------------------------------
+  postgres-saga:
+    image: postgres:16-alpine
+    container_name: orchestrix-db-saga
+    environment:
+      POSTGRES_USER: saga_user
+      POSTGRES_PASSWORD: saga_password
+      POSTGRES_DB: saga_db
+    ports:
+      - "5433:5432" 
+    volumes:
+      - pg_saga_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U saga_user -d saga_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ----------------------------------------
+  # 3. Payment DB (For Payment Service)
+  # ----------------------------------------
+  postgres-payment:
+    image: postgres:16-alpine
+    container_name: orchestrix-db-payment
+    environment:
+      POSTGRES_USER: payment_user
+      POSTGRES_PASSWORD: payment_password
+      POSTGRES_DB: payment_db
+    ports:
+      - "5434:5432" 
+    volumes:
+      - pg_payment_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U payment_user -d payment_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ----------------------------------------
+  # 4. Auth & Governance DB (For API Gateway/Auth)
+  # ----------------------------------------
+  postgres-auth:
+    image: postgres:16-alpine
+    container_name: orchestrix-db-auth
+    environment:
+      POSTGRES_USER: auth_user
+      POSTGRES_PASSWORD: auth_password
+      POSTGRES_DB: auth_db
+    ports:
+      - "5435:5432" 
+    volumes:
+      - pg_auth_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U auth_user -d auth_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ----------------------------------------
+  # 4.5 User DB (For User Profile Service)
+  # ----------------------------------------
+  postgres-user:
+    image: postgres:16-alpine
+    container_name: orchestrix-db-user
+    environment:
+      POSTGRES_USER: user_profile_admin
+      POSTGRES_PASSWORD: user_profile_password
+      POSTGRES_DB: user_db
+    ports:
+      - "5436:5432" 
+    volumes:
+      - pg_user_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U user_profile_admin -d user_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ----------------------------------------
+  # NEW: 4.6 Inventory DB (For Inventory Service)
+  # ----------------------------------------
+  postgres-inventory:
+    image: postgres:16-alpine
+    container_name: orchestrix-db-inventory
+    environment:
+      POSTGRES_USER: inventory_admin
+      POSTGRES_PASSWORD: inventory_password
+      POSTGRES_DB: inventory_db
+    ports:
+      - "5437:5432" 
+    volumes:
+      - pg_inventory_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U inventory_admin -d inventory_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ----------------------------------------
+  # 5.a In-Memory Cache (Valkey - Product Service)
+  # ----------------------------------------
+  valkey:
+    image: valkey/valkey:8.0-alpine
+    container_name: orchestrix-valkey-product
+    ports:
+      - "6379:6379"
+    volumes:
+      - valkey_product_data:/data
+    command: ["valkey-server", "--appendonly", "yes"]
+
+  # ----------------------------------------
+  # 5.b In-Memory Cache (Valkey - Order/Cart Service)
+  # ----------------------------------------
+  valkey-cart:
+    image: valkey/valkey:8.0-alpine
+    container_name: orchestrix-valkey-cart
+    ports:
+      - "6380:6379"
+    volumes:
+      - valkey_cart_data:/data
+    command: ["valkey-server", "--appendonly", "yes"]
+
+  # ----------------------------------------
+  # NEW: 5.c In-Memory Cache (Valkey - Inventory Service)
+  # ----------------------------------------
+  valkey-inventory:
+    image: valkey/valkey:8.0-alpine
+    container_name: orchestrix-valkey-inventory
+    ports:
+      - "6381:6379"
+    volumes:
+      - valkey_inventory_data:/data
+    command: ["valkey-server", "--appendonly", "yes"]
+
+  # ----------------------------------------
+  # 6. Event Broker (Redpanda)
+  # ----------------------------------------
+  redpanda:
+    image: docker.redpanda.com/redpandadata/redpanda:latest
+    container_name: orchestrix-redpanda
+    command:
+      - redpanda
+      - start
+      - --mode dev-container
+      - --smp 1
+      - --memory 1G
+      - --kafka-addr internal://0.0.0.0:29092,external://0.0.0.0:9092
+      - --advertise-kafka-addr internal://orchestrix-redpanda:29092,external://localhost:9092
+    ports:
+      - "9092:9092"
+      - "8081:8081"
+      - "8082:8082"
+      - "9644:9644"
+    volumes:
+      - redpanda_data:/var/lib/redpanda/data
+
+  # ----------------------------------------
+  # 7. Redpanda Console (Kafka UI)
+  # ----------------------------------------
+  redpanda-console:
+    image: docker.redpanda.com/redpandadata/console:latest
+    container_name: orchestrix-redpanda-console
+    ports:
+      - "8080:8080"
+    environment:
+      KAFKA_BROKERS: orchestrix-redpanda:29092 
+    depends_on:
+      - redpanda
+
+  # ----------------------------------------
+  # 8. Redis GUI (RedisInsight)
+  # ----------------------------------------
+  redisinsight:
+    image: redis/redisinsight:latest
+    container_name: orchestrix-redisinsight
+    ports:
+      - "5540:5540"
+    volumes:
+      - redisinsight_data:/data
+
+volumes:
+  pg_order_data:
+  pg_saga_data:
+  pg_payment_data:
+  pg_auth_data:
+  pg_user_data:
+  pg_inventory_data:
+  valkey_product_data:
+  valkey_cart_data:
+  valkey_inventory_data:
+  redpanda_data:
+  redisinsight_data:
