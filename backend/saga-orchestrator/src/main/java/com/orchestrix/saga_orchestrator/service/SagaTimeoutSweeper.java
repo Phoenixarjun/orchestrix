@@ -7,7 +7,7 @@ import com.orchestrix.saga_orchestrator.domain.repository.OutboxEventRepository;
 import com.orchestrix.saga_orchestrator.domain.repository.SagaInstanceRepository;
 import com.orchestrix.saga_orchestrator.infrastructure.messaging.dto.OrderCreatedEvent;
 import com.orchestrix.saga_orchestrator.infrastructure.messaging.dto.ReserveInventoryCommand;
-import com.orchestrix.order_service.infrastructure.messaging.dto.SagaResultEvent;
+import com.orchestrix.saga_orchestrator.infrastructure.messaging.dto.SagaResultEvent;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.EnableScheduling;

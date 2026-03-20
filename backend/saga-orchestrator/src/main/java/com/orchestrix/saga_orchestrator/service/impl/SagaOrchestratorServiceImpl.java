@@ -1,6 +1,6 @@
 package com.orchestrix.saga_orchestrator.service.impl;
 
-import com.orchestrix.order_service.infrastructure.messaging.dto.SagaResultEvent;
+import com.orchestrix.saga_orchestrator.infrastructure.messaging.dto.SagaResultEvent;
 import com.orchestrix.saga_orchestrator.domain.model.OutboxEvent;
 import com.orchestrix.saga_orchestrator.domain.model.SagaInstance;
 import com.orchestrix.saga_orchestrator.domain.model.SagaStatus;
