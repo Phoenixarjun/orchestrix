@@ -1,3 +1,5 @@
+import { secureFetch } from '@/lib/api/apiClient';
+
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_GATEWAY_URL ?? 'http://localhost:8000';
 
 export interface StockResponse {
@@ -38,7 +40,7 @@ async function fetchWithRetry(
 
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
-      const response = await fetch(url, options);
+      const response = await secureFetch(url, options);
       if (response.ok || attempt === retries) {
         return response;
       }
@@ -138,7 +140,7 @@ export async function updateInventoryStock(
       headers['Authorization'] = `Bearer ${token}`;
     }
 
-    const response = await fetch(
+    const response = await secureFetch(
       `${API_BASE_URL}/api/inventory/admin/${encodeURIComponent(productId)}?quantity=${quantity}`,
       {
         method: 'PUT',
