@@ -6,7 +6,7 @@ import { Search, ShoppingCart, User, Menu, Moon, Sun, LogOut, ShieldCheck } from
 import { useTheme } from "next-themes";
 import { useEffect, useState } from "react";
 import { SearchBar } from "@/components/navigation/SearchBar";
-import { useAuthHydration } from "@/features/auth/store/authStore";
+import { useAuthHydration, useAuthStore } from "@/features/auth/store/authStore";
 import { useCartHydration } from "@/features/cart/store/cartStore";
 import { getProfile } from "@/features/profile/api/profile";
 import { Button } from "@/components/ui/Button";
@@ -25,7 +25,18 @@ export function Navbar() {
   const { theme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const { isHydrated, isAuthenticated, user, logout, token, profileImageUrl, setProfileImageUrl } = useAuthHydration();
+
+  // ── Individual selectors prevent the entire Navbar from re-rendering on
+  //    any auth-state change (e.g. a profileImageUrl update won't re-render
+  //    code paths that only check isAuthenticated).
+  const isHydrated  = useAuthHydration().isHydrated;
+  const token       = useAuthStore((s) => s.token);
+  const user        = useAuthStore((s) => s.user);
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const logout      = useAuthStore((s) => s.logout);
+  const profileImageUrl    = useAuthStore((s) => s.profileImageUrl);
+  const setProfileImageUrl = useAuthStore((s) => s.setProfileImageUrl);
+
   const { totalItems, isHydrated: isCartHydrated, clearCart: clearCartAsync } = useCartHydration();
   const [isLoadingProfile, setIsLoadingProfile] = useState(false);
 
@@ -158,7 +169,6 @@ export function Navbar() {
                 )}
                 <DropdownMenuSeparator className="my-1" />
                 <DropdownMenuItem onClick={() => {
-                  clearCartAsync();
                   logout();
                   window.location.href = '/login';
                 }} className="p-3 cursor-pointer rounded-md text-status-error focus:text-status-error focus:bg-status-error/10 hover:bg-status-error/10 transition-colors">

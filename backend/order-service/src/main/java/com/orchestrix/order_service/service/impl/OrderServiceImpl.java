@@ -14,6 +14,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 
@@ -114,10 +116,20 @@ public class OrderServiceImpl implements OrderService {
             String traceId = org.slf4j.MDC.get("traceId");
             if (traceId == null) traceId = "SYSTEM";
             log.info("[SAGA-TRACE-{}] [ORDER_SVC] | action=\"create_order\" entity=\"Order\" entity_id=\"{}\" status=\"SUCCESS\" message=\"Order saved and OutboxEvent created\"", traceId, savedOrder.getId());
-            
+
             orderRepository.flush();
             outboxEventRepository.flush();
-            cartService.clearCart(cartId);
+
+            // Defer cart clear until AFTER the transaction commits successfully.
+            // If we cleared the cart inside the transaction and a rollback occurred,
+            // the user's cart would be unrecoverably lost even though no order was placed.
+            final String cartIdToRemove = cartId;
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    cartService.clearCart(cartIdToRemove);
+                }
+            });
 
             return savedOrder;
 
