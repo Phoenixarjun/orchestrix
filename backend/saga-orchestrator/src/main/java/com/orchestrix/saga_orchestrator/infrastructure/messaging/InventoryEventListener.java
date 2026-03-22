@@ -33,6 +33,9 @@ public class InventoryEventListener {
             // Tell the brain to move to the next state
             sagaService.handleInventoryResponse(event);
             
+        } catch (tools.jackson.core.JacksonException e) {
+            log.error("❌ Malformed Inventory Event payload, skipping", e);
+            // Malformed JSON should not be retried. Suppressing and acknowledging.
         } catch (Exception e) {
             log.error("❌ Failed to process Inventory Event payload", e);
             throw new RuntimeException("Kafka Consumer processing failed", e);

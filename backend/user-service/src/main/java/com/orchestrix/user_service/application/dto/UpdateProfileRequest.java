@@ -13,5 +13,7 @@ public class UpdateProfileRequest {
 
     private String phoneNumber;
 
+    private String email;
+
     private String profileImageUrl;
 }
