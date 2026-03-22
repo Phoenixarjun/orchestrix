@@ -236,3 +236,135 @@ body {
     @apply font-sans;
   }
 }
+
+
+/* =================================================================
+   AG GRID — PROFESSIONAL TIER OVERRIDES
+   Strategy: Set CSS variables AND override element classes directly.
+   This is the only reliable way to beat AG Grid's specificity.
+   ================================================================= */
+
+/* --- Core CSS Variables (Dark Theme) --- */
+body .ag-theme-quartz-dark {
+  --ag-background-color: transparent;
+  --ag-odd-row-background-color: transparent;
+  --ag-header-background-color: transparent;
+  --ag-border-color: hsl(var(--border));
+  --ag-row-border-color: hsl(var(--border));
+  --ag-foreground-color: hsl(var(--foreground));
+  --ag-header-foreground-color: hsl(var(--muted-foreground));
+  --ag-row-hover-color: hsl(var(--accent) / 0.08);
+  --ag-selected-row-background-color: hsl(var(--accent) / 0.1);
+  --ag-control-panel-background-color: hsl(var(--card));
+  --ag-menu-background-color: hsl(var(--popover));
+  --ag-cell-horizontal-padding: 16px;
+  --ag-row-height: 44px;
+}
+
+/* --- Outer Wrapper: Border + Radius --- */
+.ag-theme-quartz-dark .ag-root-wrapper,
+.ag-theme-quartz .ag-root-wrapper {
+  border: 1px solid hsl(var(--border)) !important;
+  border-radius: 10px !important;
+  overflow: hidden !important;
+  background: transparent !important;
+}
+
+/* --- Header: Subtle separator, no background bleed --- */
+.ag-theme-quartz-dark .ag-header {
+  background-color: hsl(var(--card) / 0.6) !important;
+  border-bottom: 1px solid hsl(var(--border)) !important;
+}
+
+.ag-theme-quartz-dark .ag-header-cell {
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.06em !important;
+  color: hsl(var(--muted-foreground)) !important;
+  background-color: transparent !important;
+}
+
+.ag-theme-quartz-dark .ag-header-cell-resize::after {
+  background-color: hsl(var(--border)) !important;
+}
+
+/* --- Rows --- */
+.ag-theme-quartz-dark .ag-row {
+  background-color: transparent !important;
+  border-bottom: 1px solid hsl(var(--border) / 0.6) !important;
+  transition: background-color 120ms ease !important;
+}
+
+.ag-theme-quartz-dark .ag-row:hover {
+  background-color: hsl(var(--accent) / 0.06) !important;
+}
+
+.ag-theme-quartz-dark .ag-row-last {
+  border-bottom: none !important;
+}
+
+/* --- Cell --- */
+.ag-theme-quartz-dark .ag-cell {
+  color: hsl(var(--foreground)) !important;
+  display: flex !important;
+  align-items: center !important;
+  border-right: none !important;
+  padding-left: 16px !important;
+  padding-right: 16px !important;
+  font-size: 13px !important;
+}
+
+/* --- Pagination Bar --- */
+.ag-theme-quartz-dark .ag-paging-panel {
+  background-color: hsl(var(--card) / 0.6) !important;
+  border-top: 1px solid hsl(var(--border)) !important;
+  color: hsl(var(--muted-foreground)) !important;
+  font-size: 12px !important;
+  padding: 8px 16px !important;
+}
+
+.ag-theme-quartz-dark .ag-paging-button {
+  color: hsl(var(--foreground)) !important;
+}
+
+.ag-theme-quartz-dark .ag-paging-button:hover {
+  background-color: hsl(var(--accent) / 0.1) !important;
+  border-radius: 4px !important;
+}
+
+/* --- No horizontal overflow scrollbar artifact --- */
+.ag-theme-quartz-dark .ag-body-horizontal-scroll,
+.ag-theme-quartz .ag-body-horizontal-scroll {
+  display: none !important;
+}
+
+/* --- Scrollbar Styling inside the Grid --- */
+.ag-theme-quartz-dark ::-webkit-scrollbar { width: 6px; height: 0px; }
+.ag-theme-quartz-dark ::-webkit-scrollbar-track { background: transparent; }
+.ag-theme-quartz-dark ::-webkit-scrollbar-thumb { background: hsl(var(--border)); border-radius: 3px; }
+
+
+/* =================================================================
+   TICKET BADGE — Dark mode border enforcement
+   ag-grid renders cells outside the main document flow sometimes,
+   so we use the most aggressive selector chain possible.
+   ================================================================= */
+.dark .ticket-badge-blue,
+.ag-theme-quartz-dark .ticket-badge-blue   { border-color: rgba(59,  130, 246, 0.65) !important; }
+.dark .ticket-badge-amber,
+.ag-theme-quartz-dark .ticket-badge-amber  { border-color: rgba(245, 158,  11, 0.65) !important; }
+.dark .ticket-badge-purple,
+.ag-theme-quartz-dark .ticket-badge-purple { border-color: rgba(168,  85, 247, 0.65) !important; }
+.dark .ticket-badge-green,
+.ag-theme-quartz-dark .ticket-badge-green  { border-color: rgba( 16, 185, 129, 0.65) !important; }
+.dark .ticket-badge-slate,
+.ag-theme-quartz-dark .ticket-badge-slate  { border-color: rgba(100, 116, 139, 0.65) !important; }
+.dark .ticket-badge-orange,
+.ag-theme-quartz-dark .ticket-badge-orange { border-color: rgba(249, 115,  22, 0.65) !important; }
+.dark .ticket-badge-red,
+.ag-theme-quartz-dark .ticket-badge-red    { border-color: rgba(239,  68,  68, 0.65) !important; }
+.dark .ticket-badge-cyan,
+.ag-theme-quartz-dark .ticket-badge-cyan   { border-color: rgba(  6, 182, 212, 0.65) !important; }
+
+

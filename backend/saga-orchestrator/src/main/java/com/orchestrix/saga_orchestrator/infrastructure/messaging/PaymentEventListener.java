@@ -32,6 +32,9 @@ public class PaymentEventListener {
 
             sagaService.handlePaymentResponse(event);
 
+        } catch (tools.jackson.core.JacksonException e) {
+            log.error("[SAGA-ORCHESTRATOR] [KAFKA_ERR] | action=\"receive_payment_response\" status=\"MALFORMED_JSON\" error_type=\"{}\" message=\"{}\"", e.getClass().getSimpleName(), e.getMessage());
+            // Malformed JSON should not be retried. Suppressing and acknowledging.
         } catch (Exception e) {
             log.error("[SAGA-ORCHESTRATOR] [KAFKA_ERR] | action=\"receive_payment_response\" status=\"FAILURE\" error_type=\"{}\" message=\"{}\"", e.getClass().getSimpleName(), e.getMessage());
             throw new RuntimeException("Kafka Consumer processing failed", e);

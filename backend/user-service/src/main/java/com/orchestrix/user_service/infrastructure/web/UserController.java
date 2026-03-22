@@ -28,6 +28,11 @@ public class UserController {
         return ResponseEntity.ok(userService.getProfileByAuthId(authId));
     }
 
+    @GetMapping("/{authId}")
+    public ResponseEntity<UserProfileResponse> getUserByAuthId(@PathVariable String authId) {
+        return ResponseEntity.ok(userService.getProfileByAuthId(authId));
+    }
+
     @PutMapping("/profile")
     public ResponseEntity<UserProfileResponse> updateProfile(
             @RequestHeader("X-User-Id") String authId,
