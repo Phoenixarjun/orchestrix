@@ -25,7 +25,22 @@ export async function secureFetch(
   url: string,
   options: RequestInit = {}
 ): Promise<Response> {
-  const response = await fetch(url, options);
+  const token = useAuthStore.getState().token;
+  
+  // Create a new Headers instance from existing options
+  const headers = new Headers(options.headers);
+  
+  // Inject Bearer token if it exists and isn't already set
+  if (token && !headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+
+  const securedOptions = {
+    ...options,
+    headers,
+  };
+
+  const response = await fetch(url, securedOptions);
 
   if (response.status === 401) {
     // Token has expired or was revoked mid-session.

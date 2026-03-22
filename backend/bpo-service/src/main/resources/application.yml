@@ -1,0 +1,34 @@
+server:
+  port: 9007
+
+spring:
+  application:
+    name: bpo-service
+
+  datasource:
+    url: jdbc:postgresql://localhost:5438/bpo_db
+    username: bpo_admin
+    password: bpo_password
+    driver-class-name: org.postgresql.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+
+  kafka:
+    bootstrap-servers: localhost:9092
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        enable.idempotence: true
+
+logging:
+  level:
+    org.springframework.web: INFO
+    com.orchestrix: DEBUG

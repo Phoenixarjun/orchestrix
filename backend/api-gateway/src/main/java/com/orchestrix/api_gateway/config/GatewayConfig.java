@@ -33,6 +33,9 @@ public class GatewayConfig {
     @Value("${services.inventory.url}")
     private String inventoryServiceUrl;
 
+    @Value("${services.bpo.url}")
+    private String bpoServiceUrl;
+
     @Bean
     public RouteLocator gatewayRoutes(RouteLocatorBuilder builder) {
         return builder.routes()
@@ -57,6 +60,9 @@ public class GatewayConfig {
 
                 .route("inventory-service", r -> r.path("/api/inventory/**")
                         .uri(inventoryServiceUrl))
+
+                .route("bpo-service", r -> r.path("/api/bpo/**")
+                        .uri(bpoServiceUrl))
                 .build();
     }
 
