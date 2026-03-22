@@ -120,6 +120,26 @@ services:
       retries: 5
 
   # ----------------------------------------
+  # NEW: 4.7 BPO & Governance DB (For BPO Service)
+  # ----------------------------------------
+  postgres-bpo:
+    image: postgres:16-alpine
+    container_name: orchestrix-db-bpo
+    environment:
+      POSTGRES_USER: bpo_admin
+      POSTGRES_PASSWORD: bpo_password
+      POSTGRES_DB: bpo_db
+    ports:
+      - "5438:5432" 
+    volumes:
+      - pg_bpo_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bpo_admin -d bpo_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ----------------------------------------
   # 5.a In-Memory Cache (Valkey - Product Service)
   # ----------------------------------------
   valkey:
@@ -208,6 +228,7 @@ volumes:
   pg_auth_data:
   pg_user_data:
   pg_inventory_data:
+  pg_bpo_data:
   valkey_product_data:
   valkey_cart_data:
   valkey_inventory_data:

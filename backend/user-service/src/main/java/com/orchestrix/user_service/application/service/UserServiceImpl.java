@@ -18,15 +18,18 @@ import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import lombok.extern.slf4j.Slf4j;
+
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class UserServiceImpl implements UserService {
 
     private final UserRepository userRepository;
     private final AddressRepository addressRepository; // <-- Added this!
 
     @Override
-    @Transactional
+    @Transactional(readOnly = true)
     public UserProfileResponse getProfileByAuthId(String authId) {
         User user = userRepository.findByAuthId(authId)
                 .orElseGet(() -> createEmptyProfile(authId));
@@ -36,15 +39,18 @@ public class UserServiceImpl implements UserService {
     @Override
     @Transactional
     public UserProfileResponse updateProfile(String authId, UpdateProfileRequest request) {
+        log.info("[USER_SVC] Updating profile for user authId={}", authId);
         User user = userRepository.findByAuthId(authId)
                 .orElseGet(() -> createEmptyProfile(authId));
 
         user.setFirstName(request.getFirstName());
         user.setLastName(request.getLastName());
         user.setPhoneNumber(request.getPhoneNumber());
+        user.setEmail(request.getEmail());
         user.setProfileImageUrl(request.getProfileImageUrl());
 
         User savedUser = userRepository.save(user);
+        log.info("[USER_SVC] Profile updated successfully for user authId={}", authId);
         return mapToResponse(savedUser);
     }
 
@@ -55,6 +61,7 @@ public class UserServiceImpl implements UserService {
     @Override
     @Transactional
     public AddressDto addAddress(String authId, AddressRequest request) {
+        log.info("[USER_SVC] Adding new address for user authId={}", authId);
         User user = userRepository.findByAuthId(authId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
@@ -83,6 +90,7 @@ public class UserServiceImpl implements UserService {
     @Override
     @Transactional
     public AddressDto updateAddress(String authId, UUID addressId, AddressRequest request) {
+        log.info("[USER_SVC] Updating address {} for user authId={}", addressId, authId);
         User user = userRepository.findByAuthId(authId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
@@ -112,6 +120,7 @@ public class UserServiceImpl implements UserService {
     @Override
     @Transactional
     public void deleteAddress(String authId, UUID addressId) {
+        log.info("[USER_SVC] Deleting address {} for user authId={}", addressId, authId);
         User user = userRepository.findByAuthId(authId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
@@ -126,6 +135,7 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<AddressDto> getAddresses(String authId) {
         User user = userRepository.findByAuthId(authId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
@@ -170,6 +180,7 @@ public class UserServiceImpl implements UserService {
                 .firstName(user.getFirstName())
                 .lastName(user.getLastName())
                 .phoneNumber(user.getPhoneNumber())
+                .email(user.getEmail())
                 .profileImageUrl(user.getProfileImageUrl())
                 .addresses(user.getAddresses() != null ? 
                         user.getAddresses().stream()
