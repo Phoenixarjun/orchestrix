@@ -1,14 +1,16 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuthHydration } from '@/features/auth/store/authStore';
 import { Sidebar } from '@/components/layout/Sidebar';
-import { ShieldCheck, Loader2, Package, Wallet } from 'lucide-react';
+import { ShieldCheck, Loader2, Package, Wallet, Users, Shield, Menu, X } from 'lucide-react';
+import { Button } from '@/components/ui/Button';
 
 export default function AdminDashboardLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { isHydrated, isAuthenticated, user } = useAuthHydration();
+  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
 
   useEffect(() => {
     if (isHydrated && (!isAuthenticated || user?.role !== 'ROLE_ADMIN')) {
@@ -19,6 +21,8 @@ export default function AdminDashboardLayout({ children }: { children: React.Rea
   const adminLinks = [
     { href: '/admin-dashboard/products', label: 'Products', icon: Package },
     { href: '/admin-dashboard/wallet-requests', label: 'Wallet Requests', icon: Wallet },
+    { href: '/admin-dashboard/customers', label: 'Customer Management', icon: Users },
+    { href: '/admin-dashboard/agents', label: 'BPO Management', icon: Shield },
   ];
 
   if (!isHydrated || !isAuthenticated || user?.role !== 'ROLE_ADMIN') {
@@ -36,7 +40,15 @@ export default function AdminDashboardLayout({ children }: { children: React.Rea
 
   return (
     <div className="flex min-h-screen flex-col bg-background">
-      <header className="sticky top-0 z-40 flex h-14 items-center gap-3 border-b border-border bg-card/80 px-6 backdrop-blur-md">
+      <header className="sticky top-0 z-40 flex h-14 items-center gap-3 border-b border-border bg-card/80 px-4 md:px-6 backdrop-blur-md">
+        <Button 
+          variant="ghost" 
+          size="icon" 
+          className="h-8 w-8 text-muted-foreground hover:text-foreground" 
+          onClick={() => setIsSidebarOpen(!isSidebarOpen)}
+        >
+          {isSidebarOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+        </Button>
         <div className="flex items-center gap-2">
           <div className="flex h-7 w-7 items-center justify-center rounded-md bg-brand-accent/10">
             <ShieldCheck className="h-4 w-4 text-brand-accent" />
@@ -51,10 +63,14 @@ export default function AdminDashboardLayout({ children }: { children: React.Rea
         </div>
       </header>
 
-      <div className="flex flex-1">
-        <Sidebar title="Admin Portal" links={adminLinks} />
+      <div className="flex flex-1 overflow-hidden relative">
+        <div className={`transition-all duration-300 ease-in-out ${isSidebarOpen ? 'w-64 opacity-100 flex-shrink-0 relative' : 'w-0 opacity-0 overflow-hidden'}`}>
+          <div className="w-64 h-full absolute top-0 left-0 bg-background border-r border-border">
+            <Sidebar title="Admin Portal" links={adminLinks} />
+          </div>
+        </div>
 
-        <main className="flex-1 px-6 py-8 max-w-7xl mx-auto w-full">
+        <main className="flex-1 px-4 md:px-6 py-8 max-w-7xl mx-auto w-full overflow-y-auto">
           {children}
         </main>
       </div>

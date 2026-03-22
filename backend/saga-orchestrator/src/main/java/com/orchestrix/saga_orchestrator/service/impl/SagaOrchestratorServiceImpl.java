@@ -27,8 +27,6 @@ public class SagaOrchestratorServiceImpl implements SagaOrchestratorService {
     private final SagaInstanceRepository sagaRepository;
     private final InventoryCommandPublisher inventoryCommandPublisher;
     private final PaymentCommandPublisher paymentCommandPublisher;
-
-    // Make sure OutboxEventRepository and ObjectMapper are injected into this class!
     private final OutboxEventRepository outboxEventRepository;
     private final ObjectMapper objectMapper;
 
@@ -114,15 +112,16 @@ public class SagaOrchestratorServiceImpl implements SagaOrchestratorService {
         }
     }
 
-
-
     @Override
     @Transactional
     public void handlePaymentResponse(PaymentProcessedEvent event) {
         SagaInstance saga = sagaRepository.findByOrderId(event.orderId())
                 .orElseThrow(() -> new RuntimeException("Saga not found for Order: " + event.orderId()));
 
-        if (saga.getStatus() != SagaStatus.PENDING_PAYMENT) return;
+        if (saga.getStatus() != SagaStatus.PENDING_PAYMENT) {
+            log.warn("[SAGA-ORCHESTRATOR] [SAGA_IDEMPOTENCY] | action=\"process_payment_response\" entity=\"Saga\" entity_id=\"{}\" status=\"SKIPPED\" message=\"Saga is in state {}, ignoring duplicate payment response\"", saga.getOrderId(), saga.getStatus());
+            return;
+        }
 
         String sagaFinalStatus;
 
@@ -137,12 +136,9 @@ public class SagaOrchestratorServiceImpl implements SagaOrchestratorService {
             sagaFinalStatus = "FAILED";
 
             try {
-                // Parse the original payload to get the items
                 OrderCreatedEvent originalEvent = objectMapper.readValue(saga.getOriginalPayload(), OrderCreatedEvent.class);
-                
                 ReserveInventoryCommand rollbackCommand = new ReserveInventoryCommand(saga.getOrderId(), originalEvent.items());
-                
-                // Dispatch rollback command directly to Outbox targeting inventory-rollbacks
+
                 OutboxEvent rollbackEvent = OutboxEvent.builder()
                         .aggregateId(saga.getOrderId())
                         .aggregateType("inventory-rollbacks")
@@ -161,14 +157,12 @@ public class SagaOrchestratorServiceImpl implements SagaOrchestratorService {
 
         sagaRepository.save(saga);
 
-        // PUBLISH THE RESULT TO THE ORDER SERVICE VIA OUTBOX
         try {
-            // Note: You might need to create a quick SagaResultEvent record in the Orchestrator's DTO folder!
             SagaResultEvent resultEvent = new SagaResultEvent(saga.getOrderId(), sagaFinalStatus, event.message());
 
             OutboxEvent outboxEvent = OutboxEvent.builder()
                     .aggregateId(saga.getOrderId())
-                    .aggregateType("saga-results") // Target Topic
+                    .aggregateType("saga-results")
                     .eventType("SAGA_COMPLETED")
                     .payload(objectMapper.writeValueAsString(resultEvent))
                     .build();
@@ -207,7 +201,7 @@ public class SagaOrchestratorServiceImpl implements SagaOrchestratorService {
 
     @Override
     @Transactional
-    public void handleCompensationFailed(com.orchestrix.saga_orchestrator.infrastructure.messaging.dto.CompensationFailedEvent event) {
+    public void handleCompensationFailed(CompensationFailedEvent event) {
         SagaInstance saga = sagaRepository.findByOrderId(event.orderId())
                 .orElseThrow(() -> new RuntimeException("Saga not found for Order: " + event.orderId()));
 
@@ -216,5 +210,60 @@ public class SagaOrchestratorServiceImpl implements SagaOrchestratorService {
         sagaRepository.save(saga);
 
         log.error("[SAGA-ORCHESTRATOR] [CRITICAL_FAILURE] | action=\"saga_compensation_failed\" entity=\"Saga\" entity_id=\"{}\" status=\"COMPENSATION_FAILED\" message=\"Saga requires manual engineering intervention!\"", event.orderId());
+    }
+
+    @Override
+    @Transactional
+    public void handleManualOverride(ManualOverrideCommand command) {
+        SagaInstance saga = sagaRepository.findByOrderId(command.orderId())
+                .orElseThrow(() -> new SagaNotFoundException("Saga not found for Order: " + command.orderId()));
+
+        log.warn("[SAGA-ORCHESTRATOR] [MANUAL_INTERVENTION] | action=\"{}\" entity=\"Saga\" entity_id=\"{}\" agent=\"{}\" reason=\"{}\" current_status=\"{}\"",
+                command.action(), saga.getOrderId(), command.agentId(), command.reason(), saga.getStatus());
+
+        // FIXED: State validation - prevent refunding already completed orders
+        if (saga.getStatus() == SagaStatus.COMPLETED) {
+            log.error("[SAGA-ORCHESTRATOR] [INVALID_STATE] Cannot process override on COMPLETED saga: {}", saga.getOrderId());
+            throw new IllegalStateException("Cannot refund completed saga: " + saga.getOrderId() + " (status: COMPLETED)");
+        }
+
+        // FIXED: Log warning for already compensating sagas
+        if (saga.getStatus() == SagaStatus.COMPENSATION_FAILED) {
+            log.warn("[SAGA-ORCHESTRATOR] [MANUAL_OVERRIDE] Processing override on saga in COMPENSATION_FAILED state (order: {})", saga.getOrderId());
+        }
+
+        if ("FORCE_REFUND".equals(command.action())) {
+            // Update Saga State
+            saga.setStatus(SagaStatus.COMPENSATING_INVENTORY);
+            saga.setFailureReason("Manual BPO Refund: " + command.reason());
+            sagaRepository.save(saga);
+
+            try {
+                // Tell Order Service to cancel it via Outbox
+                SagaResultEvent resultEvent = new SagaResultEvent(saga.getOrderId(), "FAILED", "Order manually refunded by support.");
+                OutboxEvent outboxEvent = OutboxEvent.builder()
+                        .aggregateId(saga.getOrderId())
+                        .aggregateType("saga-results")
+                        .eventType("SAGA_COMPLETED")
+                        .payload(objectMapper.writeValueAsString(resultEvent))
+                        .build();
+                outboxEventRepository.save(outboxEvent);
+
+                log.info("[SAGA-ORCHESTRATOR] [COMPENSATION] | action=\"manual_refund_triggered\" entity=\"Order\" entity_id=\"{}\" status=\"SUCCESS\"", saga.getOrderId());
+            } catch (Exception e) {
+                throw new RuntimeException("Failed to process manual override outbox event", e);
+            }
+        } else {
+            // FIXED: Unknown action - throw exception instead of silent ignore
+            log.error("[SAGA-ORCHESTRATOR] [UNKNOWN_ACTION] Unknown override action '{}' for order {}. Known actions: FORCE_REFUND",
+                    command.action(), command.orderId());
+            throw new IllegalArgumentException("Unknown override action: " + command.action() + ". Known actions: FORCE_REFUND");
+        }
+    }
+
+    public static class SagaNotFoundException extends RuntimeException {
+        public SagaNotFoundException(String message) {
+            super(message);
+        }
     }
 }

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { Search, ShoppingCart, User, Menu, Moon, Sun, LogOut, ShieldCheck } from "lucide-react";
+import { Search, ShoppingCart, User, Menu, Moon, Sun, LogOut, ShieldCheck, HelpCircle } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useEffect, useState } from "react";
 import { SearchBar } from "@/components/navigation/SearchBar";
@@ -151,6 +151,12 @@ export function Navbar() {
                     <span className="font-medium">Orders</span>
                   </Link>
                 </DropdownMenuItem>
+                <DropdownMenuItem asChild className="p-3 cursor-pointer rounded-md transition-colors hover:bg-muted focus:bg-muted">
+                  <Link href="/help">
+                    <HelpCircle className="mr-3 h-4 w-4 text-muted-foreground" />
+                    <span className="font-medium">Help & Support</span>
+                  </Link>
+                </DropdownMenuItem>
                 {user?.role === 'ROLE_ADMIN' && (
                   <>
                     <DropdownMenuSeparator className="my-1" />
@@ -198,6 +204,14 @@ export function Navbar() {
             <Link href="/products?category=Fashion" className="text-sm font-medium transition-colors text-foreground hover:text-primary">Fashion</Link>
             <Link href="/products?category=Home%20%26%20Garden" className="text-sm font-medium transition-colors text-foreground hover:text-primary">Home & Garden</Link>
             <Link href="/products?category=Gaming" className="text-sm font-medium transition-colors text-foreground hover:text-primary">Gaming</Link>
+            {isAuthenticated && (
+              <>
+                <Link href="/help" className="flex items-center gap-2 text-sm font-medium text-foreground hover:text-primary">
+                  <HelpCircle className="h-4 w-4" />
+                  Help & Support
+                </Link>
+              </>
+            )}
             {isAuthenticated && user?.role === 'ROLE_ADMIN' && (
               <>
                 <div className="border-t border-border pt-2" />
