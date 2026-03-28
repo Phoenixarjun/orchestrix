@@ -1,40 +1,40 @@
-from langchain_core.language_models.chat_models import BaseChatModel
-from langchain_groq import ChatGroq
-from langchain_openai import ChatOpenAI
-from langchain_nvidia_ai_endpoints import ChatNVIDIA
+import dspy
 from app.core.config import settings
 
 class LLMFactory:
     """
-    Factory pattern for instantiating LLMs. 
-    Enforces the Open-Closed Principle for adding new model providers.
+    Universal LLM Router using LiteLLM prefixes for DSPy.
+    Open for extension, closed for modification.
     """
     
     @staticmethod
-    def get_model(provider: str, model_name: str, temperature: float = 0.0) -> BaseChatModel:
+    def get_model(provider: str, model_name: str, temperature: float = 0.0, max_tokens: int = 1000) -> dspy.LM:
         provider = provider.lower()
         
         if provider == "groq":
-            return ChatGroq(
+            return dspy.LM(
+                model=f"groq/{model_name}",  # The crucial LiteLLM prefix
                 api_key=settings.GROQ_API_KEY,
-                model_name=model_name,
-                temperature=temperature
+                temperature=temperature,
+                max_tokens=max_tokens
             )
             
         elif provider == "openrouter":
-            # OpenRouter is 100% compatible with the OpenAI SDK
-            return ChatOpenAI(
+            return dspy.LM(
+                model=f"openrouter/{model_name}",
                 api_key=settings.OPENROUTER_API_KEY,
-                base_url="https://openrouter.ai/api/v1",
-                model_name=model_name,
-                temperature=temperature
+                temperature=temperature,
+                max_tokens=max_tokens,
+                # OpenRouter attribution headers
+                extra_headers={"HTTP-Referer": "http://localhost:8000", "X-Title": "Orchestrix AI"}
             )
             
         elif provider == "nvidia":
-            return ChatNVIDIA(
-                nvidia_api_key=settings.NVIDIA_API_KEY,
-                model=model_name,
-                temperature=temperature
+            return dspy.LM(
+                model=f"nvidia_nim/{model_name}", # Nvidia requires 'nvidia_nim/'
+                api_key=settings.NVIDIA_API_KEY,
+                temperature=temperature,
+                max_tokens=max_tokens
             )
             
         else:

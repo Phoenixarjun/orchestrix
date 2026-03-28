@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
+from app.api.chat import router as chat_router
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
@@ -23,6 +24,8 @@ async def health_check() -> dict:
         "service": "orchestrix-ai",
         "providers_loaded": ["groq", "openrouter", "nvidia"]
     }
+
+app.include_router(chat_router, prefix="/api/v1")
 
 if __name__ == "__main__":
     import uvicorn
