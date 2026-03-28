@@ -19,6 +19,9 @@ class Settings(BaseSettings):
     PROJECT_NAME: str = "Orchestrix AI Orchestrator"
     DEBUG: bool = False
 
+    # Database Configuration
+    DATABASE_URL: str
+
     # Force Pydantic to read your specific local file
     model_config = SettingsConfigDict(
         env_file=".env.local",
