@@ -5,6 +5,7 @@ import { ThemeProvider } from '@/components/theme-provider';
 import { Navbar } from '@/components/layout/Navbar';
 import { ToastProvider } from '@/components/toast/ToastProvider';
 import { cn } from "@/lib/utils";
+import { AIChatWidget } from '@/features/chat/components/AIChatWidget';
 
 const geist = Geist({subsets:['latin'],variable:'--font-sans'});
 
@@ -38,6 +39,7 @@ export default function RootLayout({
             <main className="flex-1">
               {children}
             </main>
+            <AIChatWidget />
           </ToastProvider>
         </ThemeProvider>
       </body>

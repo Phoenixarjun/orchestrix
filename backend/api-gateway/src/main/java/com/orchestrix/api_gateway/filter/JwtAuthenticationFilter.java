@@ -38,7 +38,8 @@ public class JwtAuthenticationFilter implements GlobalFilter {
 
     private static final List<String> PUBLIC_ANY_ENDPOINTS = List.of(
             "/api/auth/validate",
-            "/api/wallets"
+            "/api/wallets",
+            "/api/v1/chat" // <-- ADDED: Allows guests to hit the AI chat and stream endpoints
     );
 
     @Value("${application.security.jwt.secret-key}")
@@ -66,13 +67,13 @@ public class JwtAuthenticationFilter implements GlobalFilter {
         // 3. Check if the endpoint is public
         boolean isPublicGetEndpoint = PUBLIC_GET_ENDPOINTS.stream()
                 .anyMatch(publicPath -> path.startsWith(publicPath) && method == HttpMethod.GET);
-        
+
         boolean isPublicPostEndpoint = PUBLIC_POST_ENDPOINTS.stream()
                 .anyMatch(publicPath -> path.equals(publicPath) && method == HttpMethod.POST);
-                
+
         boolean isPublicAnyEndpoint = PUBLIC_ANY_ENDPOINTS.stream()
                 .anyMatch(publicPath -> path.startsWith(publicPath));
-        
+
         boolean isPublicEndpoint = isPublicGetEndpoint || isPublicPostEndpoint || isPublicAnyEndpoint;
 
         // 4. Check if the user sent a JWT token
@@ -117,9 +118,9 @@ public class JwtAuthenticationFilter implements GlobalFilter {
                 }
 
                 if (path.startsWith("/api/bpo")) {
-                    boolean isCustomerEndpoint = 
-                            (path.equals("/api/bpo/tickets") && method == HttpMethod.POST) 
-                            || path.startsWith("/api/bpo/tickets/me");
+                    boolean isCustomerEndpoint =
+                            (path.equals("/api/bpo/tickets") && method == HttpMethod.POST)
+                                    || path.startsWith("/api/bpo/tickets/me");
 
                     if (!isCustomerEndpoint) {
                         if (!"ROLE_BPO".equals(role) && !"ROLE_ADMIN".equals(role)) {

@@ -39,3 +39,21 @@ class LLMFactory:
             
         else:
             raise ValueError(f"Unsupported LLM provider: {provider}")
+
+from langchain_nvidia_ai_endpoints import NVIDIAEmbeddings
+
+class EmbeddingFactory:
+    """
+    Centralized factory for dispensing embedding models to maintain DRY.
+    """
+    
+    @staticmethod
+    def get_embeddings(provider: str = "nvidia", model_name: str = "nvidia/nv-embedqa-e5-v5"):
+        if provider.lower() == "nvidia":
+            return NVIDIAEmbeddings(
+                model=model_name,
+                nvidia_api_key=settings.NVIDIA_API_KEY,
+                truncate="END"
+            )
+        else:
+            raise ValueError(f"Unsupported Embedding provider: {provider}")

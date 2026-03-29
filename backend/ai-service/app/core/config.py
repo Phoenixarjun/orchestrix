@@ -13,14 +13,24 @@ class Settings(BaseSettings):
     # Observability
     LANGFUSE_PUBLIC_KEY: str
     LANGFUSE_SECRET_KEY: str
-    LANGFUSE_HOST: str = "https://cloud.langfuse.com"
+    LANGFUSE_HOST: str
 
     # API Configuration
     PROJECT_NAME: str = "Orchestrix AI Orchestrator"
     DEBUG: bool = False
+    GATEWAY_URL: str
+    DISCOVERY_API_URL: str
 
     # Database Configuration
     DATABASE_URL: str
+
+    # Cache Configuration
+    REDIS_URL: str
+
+    # Kafka Configuration
+    KAFKA_BROKER_URL: str
+    KAFKA_CATALOG_TOPIC: str
+    KAFKA_CONSUMER_GROUP: str
 
     # Force Pydantic to read your specific local file
     model_config = SettingsConfigDict(

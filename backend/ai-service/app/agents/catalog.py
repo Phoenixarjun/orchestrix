@@ -1,3 +1,4 @@
+import asyncio
 import dspy
 from app.agents.state import AgentState
 from app.tools.retriever import HybridRetriever
@@ -42,8 +43,12 @@ async def catalog_node(state: AgentState) -> dict:
     async with AsyncSessionLocal() as db:
         retrieved_context = await HybridRetriever.search_products(latest_query, db)
     
-    # 2. Generate the grounded response using DSPy
-    prediction = catalog_module(context=retrieved_context, question=latest_query)
+    # 2. Generate the grounded response using DSPy offloaded to a thread pool
+    prediction = await asyncio.to_thread(
+        catalog_module, 
+        context=retrieved_context, 
+        question=latest_query
+    )
     
     return {
         # Append the new AI response to the message history

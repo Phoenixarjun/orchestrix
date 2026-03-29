@@ -1,3 +1,4 @@
+import asyncio
 import dspy
 import json
 from langchain_core.messages import AIMessage
@@ -10,10 +11,10 @@ class SystemActionSignature(dspy.Signature):
     
     user_query = dspy.InputField(desc="The user's request.")
     action_name = dspy.OutputField(
-        desc="MUST be exactly one of: 'get_order_status', 'escalate_ticket', or 'UNKNOWN'."
+        desc="MUST be exactly one of: 'get_order_status', 'escalate_ticket', 'summarize_ticket', 'generate_product_from_image', or 'UNKNOWN'."
     )
     action_payload = dspy.OutputField(
-        desc="A valid JSON object containing the required parameters (e.g., {'order_id': '123'}). "
+        desc="A valid JSON object containing the required parameters (e.g., {'order_id': '123'}, {'ticket_id': '456'} for summarization, or {'image_url': 'https...'} for image generation). "
              "Output ONLY valid JSON."
     )
 
@@ -36,8 +37,8 @@ async def tool_node(state: AgentState) -> dict:
     messages = state.get("messages", [])
     latest_query = messages[-1].content
     
-    # 1. Ask DSPy to extract the action and payload
-    prediction = action_module(user_query=latest_query)
+    # 1. Ask DSPy to extract the action and payload asynchronously off the main thread
+    prediction = await asyncio.to_thread(action_module, user_query=latest_query)
     
     action_name = prediction.action_name.strip().replace("'", "").replace('"', "")
     raw_payload = prediction.action_payload.strip()
@@ -58,8 +59,12 @@ async def tool_node(state: AgentState) -> dict:
         system_response = await SystemAPI.get_order_status(payload, state["user_id"], state["role"])
     elif action_name == "escalate_ticket":
         system_response = await SystemAPI.escalate_ticket(payload, state["user_id"], state["role"])
+    elif action_name == "summarize_ticket":
+        system_response = await SystemAPI.summarize_ticket(payload, state["user_id"], state["role"])
+    elif action_name == "generate_product_from_image":
+        system_response = await SystemAPI.generate_product_from_image(payload, state["user_id"], state["role"])
     else:
-        system_response = await SystemAPI.unknown_action(payload)
+        system_response = await SystemAPI.unknown_action(payload, state.get("user_id", ""), state.get("role", ""))
         
     # 3. Format a user-friendly response
     final_response = f"I have checked the system for you. {system_response}"
