@@ -1,35 +1,49 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
-from langchain_nvidia_ai_endpoints import NVIDIAEmbeddings
+from langchain_core.documents import Document
+from langchain_nvidia_ai_endpoints import NVIDIAEmbeddings, NVIDIARerank
 from app.models.domain import ProductEmbedding
 from app.core.config import settings
+from app.core.llm_factory import EmbeddingFactory
+import logging
+import asyncio
 
-# Load the exact same NVIDIA model used for ingestion
-embeddings = NVIDIAEmbeddings(
-    model="nvidia/nv-embedqa-e5-v5",
+logger = logging.getLogger(__name__)
+
+# 1. Load the NVIDIA Embedding Model (For the initial wide-net vector search)
+embeddings = EmbeddingFactory.get_embeddings("nvidia")
+
+# 2. Load the NVIDIA Reranker Model (For precision filtering)
+reranker = NVIDIARerank(
+    model="nvidia/llama-nemotron-rerank-1b-v2",
     nvidia_api_key=settings.NVIDIA_API_KEY,
-    truncate="END"
+    top_n=3 # Only keep the top 3 best results after scoring
 )
 
 class HybridRetriever:
     """
-    Executes Semantic Vector Search against pgvector using NVIDIA Embeddings.
+    Executes a two-stage Hybrid Search:
+    Stage 1: Fast Semantic Vector Search against pgvector (Broad match).
+    Stage 2: Precision Re-Ranking using NVIDIA Nemotron (Exact relevance).
     """
     
     @staticmethod
-    async def search_products(query: str, db: AsyncSession, top_k: int = 3) -> str:
+    async def search_products(query: str, db: AsyncSession, fetch_k: int = 10) -> str:
         """
-        Embeds the user query, calculates Cosine Distance against the database, 
-        and returns the top matches as context for the LLM.
+        Embeds the query, fetches top 10 vector matches, reranks them using an LLM,
+        and returns the top 3 contextual matches.
         """
-        # 1. Call NVIDIA API to convert the user's text question into a vector
-        query_vector = embeddings.embed_query(query)
+        logger.info(f"Executing Vector Search for query: '{query}'")
         
-        # 2. pgvector magic: Order by Cosine Distance
+        # ==========================================
+        # STAGE 1: Fast Vector Retrieval (Wide Net)
+        # ==========================================
+        query_vector = await asyncio.to_thread(embeddings.embed_query, query)
+        
         stmt = (
             select(ProductEmbedding)
             .order_by(ProductEmbedding.embedding.cosine_distance(query_vector))
-            .limit(top_k)
+            .limit(fetch_k) # Fetching 10 to give the reranker options
         )
         
         result = await db.execute(stmt)
@@ -38,10 +52,34 @@ class HybridRetriever:
         if not matched_products:
             return "No matching products found in the database."
             
-        # 3. Format the results for the DSPy Catalog Agent
+        # ==========================================
+        # STAGE 2: LLM Precision Re-Ranking
+        # ==========================================
+        # Wrap our database rows into LangChain Document objects for the Reranker
+        docs = [
+            Document(
+                page_content=p.content,
+                metadata={"product_id": p.product_id, "category": p.metadata_blob.get('category', 'Unknown')}
+            ) for p in matched_products
+        ]
+        
+        logger.info(f"Passing {len(docs)} documents to NVIDIA Reranker...")
+        
+        # Use acompress_documents for async, non-blocking execution
+        try:
+            reranked_docs = await reranker.acompress_documents(documents=docs, query=query)
+            logger.info(f"Reranking complete. Kept top {len(reranked_docs)} documents.")
+        except Exception as e:
+            logger.error(f"NVIDIA Reranker failed, falling back to raw vector results: {str(e)}")
+            # Fallback: If the API fails, just use the top 3 from the vector search
+            reranked_docs = docs[:3] 
+
+        # ==========================================
+        # STAGE 3: Format the Output
+        # ==========================================
         context_string = "\n\n".join([
-            f"--- Product ID: {p.product_id} ---\n{p.content}\nCategory: {p.metadata_blob.get('category')}" 
-            for p in matched_products
+            f"--- Product ID: {doc.metadata.get('product_id')} ---\n{doc.page_content}\nCategory: {doc.metadata.get('category')}" 
+            for doc in reranked_docs
         ])
         
         return context_string
