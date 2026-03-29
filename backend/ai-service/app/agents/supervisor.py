@@ -1,3 +1,4 @@
+import asyncio
 import dspy
 from app.core.config import settings
 from app.core.llm_factory import LLMFactory
@@ -33,7 +34,7 @@ class SupervisorRouter(dspy.Module):
 supervisor_module = SupervisorRouter()
 
 # 4. The LangGraph Node Execution
-def supervisor_node(state: AgentState) -> dict:
+async def supervisor_node(state: AgentState) -> dict:
     """
     The Traffic Cop Node for LangGraph.
     Extracts the latest message and passes it to the DSPy router.
@@ -44,8 +45,8 @@ def supervisor_node(state: AgentState) -> dict:
         
     latest_query = messages[-1].content
     
-    # Execute the DSPy programmatic router
-    prediction = supervisor_module(user_query=latest_query)
+    # Execute the DSPy programmatic router off the main thread
+    prediction = await asyncio.to_thread(supervisor_module, user_query=latest_query)
     
     # Clean the output strictly
     raw_route = prediction.next_agent.strip().replace("'", "").replace('"', "")
