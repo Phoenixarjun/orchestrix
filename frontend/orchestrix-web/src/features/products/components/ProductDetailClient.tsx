@@ -8,6 +8,8 @@ import { Product } from "@/features/products/types/product.types";
 import { useCartHydration } from "@/features/cart/store/cartStore";
 import { useToast } from "@/components/toast/ToastProvider";
 import { Button } from "@/components/ui/Button";
+import { EngagementBar } from "@/features/engagement/components/EngagementBar";
+import { CommentSection } from "@/features/engagement/components/CommentSection";
 
 interface ProductDetailClientProps {
   product: Product;
@@ -109,7 +111,7 @@ export function ProductDetailClient({ product }: ProductDetailClientProps) {
     <div className="flex flex-col min-h-screen bg-bg-surface">
       <main className="flex-1 w-full max-w-screen-xl mx-auto px-4 md:px-8 py-8 md:py-12">
         <div className="flex flex-col md:flex-row gap-8 lg:gap-16">
-          <div className="w-full md:w-1/2 flex justify-center">
+          <div className="w-full md:w-1/2 flex flex-col items-center">
             <div className="relative w-full aspect-square max-w-lg rounded-2xl overflow-hidden border border-border bg-muted shadow-sm group">
               <Image
                 src={displayImage}
@@ -119,6 +121,9 @@ export function ProductDetailClient({ product }: ProductDetailClientProps) {
                 sizes="(max-width: 768px) 100vw, 50vw"
                 className="object-cover transition-transform duration-700 group-hover:scale-105"
               />
+            </div>
+            <div className="w-full max-w-lg mt-4">
+              <EngagementBar productId={product.id} />
             </div>
           </div>
 
@@ -255,6 +260,11 @@ export function ProductDetailClient({ product }: ProductDetailClientProps) {
               </div>
             </div>
           </div>
+        </div>
+
+        {/* User Generated Content Thread */}
+        <div className="mt-16 border-t border-border pt-8">
+          <CommentSection productId={product.id} />
         </div>
       </main>
     </div>
