@@ -160,6 +160,26 @@ services:
       retries: 5
 
   # ----------------------------------------
+  # NEW: 4.9 Engagement DB (For Comments, Likes & Interactions)
+  # ----------------------------------------
+  postgres-engagement:
+    image: postgres:16-alpine
+    container_name: orchestrix-db-engagement
+    environment:
+      POSTGRES_USER: engagement_admin
+      POSTGRES_PASSWORD: engagement_password
+      POSTGRES_DB: engagement_db
+    ports:
+      - "5440:5432" 
+    volumes:
+      - pg_engagement_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U engagement_admin -d engagement_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ----------------------------------------
   # 5.a In-Memory Cache (Valkey - Product Service)
   # ----------------------------------------
   valkey:
@@ -205,6 +225,18 @@ services:
       - "6382:6379"
     volumes:
       - valkey_ai_data:/data
+    command: ["valkey-server", "--appendonly", "yes"]
+
+  # ----------------------------------------
+  # NEW: 5.e In-Memory Cache (Valkey - Engagement Service)
+  # ----------------------------------------
+  valkey-engagement:
+    image: valkey/valkey:8.0-alpine
+    container_name: orchestrix-valkey-engagement
+    ports:
+      - "6383:6379"
+    volumes:
+      - valkey_engagement_data:/data
     command: ["valkey-server", "--appendonly", "yes"]
 
   # ----------------------------------------
@@ -262,6 +294,8 @@ volumes:
   pg_inventory_data:
   pg_bpo_data:
   pg_ai_data:
+  pg_engagement_data:
+  valkey_engagement_data:
   valkey_ai_data:
   valkey_product_data:
   valkey_cart_data:
