@@ -21,3 +21,6 @@ class AgentState(TypedDict):
     # Add Identity Tracking
     user_id: str
     role: str
+    
+    # Telemetry Tracking
+    routed_model: str
