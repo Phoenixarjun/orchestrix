@@ -55,7 +55,11 @@ async def supervisor_node(state: AgentState) -> dict:
     valid_routes = ["catalog_agent", "tool_agent", "FINISH"]
     final_route = raw_route if raw_route in valid_routes else "FINISH"
     
+    # Extract the active LLM model string from DSPy settings
+    active_model = getattr(dspy.settings.lm, "kwargs", {}).get("model", "nvidia_nim/meta/llama3-8b-instruct")
+    
     return {
         "next_agent": final_route,
-        "sender": "supervisor"
+        "sender": "supervisor",
+        "routed_model": active_model
     }

@@ -116,6 +116,7 @@ async def chat_endpoint(request: ChatRequest, db: AsyncSession = Depends(get_db)
         # Update Telemetry
         telemetry.latency_ms = latency_ms
         telemetry.intent_classified = routed_agent
+        telemetry.routed_model = final_state.get("routed_model", "unknown")
         await db.commit()
         
         response_data = {
@@ -153,65 +154,87 @@ async def chat_endpoint(request: ChatRequest, db: AsyncSession = Depends(get_db)
 async def chat_stream_endpoint(request: ChatRequest, db: AsyncSession = Depends(get_db)):
     """
     Server-Sent Events (SSE) endpoint for streaming AI responses.
+    
+    ARCHITECTURE NOTE: All LLM/Langfuse/OTEL work is executed HERE in the
+    endpoint body - NOT inside the async generator. This is mandatory because
+    Python async generators maintain their own suspended execution frame,
+    causing OpenTelemetry ContextVar tokens to fail detach with:
+        ValueError: <Token ...> was created in a different Context
+    By hoisting all OTEL-touching code out of the generator, we guarantee
+    context tokens are created and detached in the same execution frame.
     """
     start_time = time.time()
     interaction_id = str(uuid.uuid4())
     
-    async def event_generator():
-        try:
-            # Yield: Acknowledged
-            yield f"data: {json.dumps({'status': 'processing', 'message': 'Analyzing request...'})}\n\n"
-            await asyncio.sleep(0.1) # Micro-pause for UI rendering
-            
-            # 1. Guardrails & Compression
-            is_safe, _ = PromptInterceptor.run_guardrails(request.message)
-            if not is_safe:
-                yield f"data: {json.dumps({'status': 'completed', 'response': 'I cannot assist with that request.', 'agent': 'BLOCKED'})}\n\n"
-                return
+    # ==========================================
+    # PHASE 1: Pre-compute EVERYTHING before streaming
+    # (Runs in normal async context - no OTEL issues)
+    # ==========================================
+    raw_tokens = len(tokenizer.encode(request.message))
+    telemetry = AITelemetryLog(
+        interaction_id=interaction_id,
+        user_id=request.user_id,
+        session_id=request.session_id,
+        raw_prompt=request.message,
+        raw_tokens=raw_tokens
+    )
+    db.add(telemetry)
+    await db.commit()
 
+    # Result container that the generator will read from
+    stream_payload = {
+        "text": "",
+        "agent": "unknown",
+        "error": None,
+        "is_blocked": False,
+        "is_cached": False,
+    }
+
+    try:
+        # 1. Guardrails
+        is_safe, security_msg = PromptInterceptor.run_guardrails(request.message)
+        if not is_safe:
+            telemetry.guardrail_triggered = True
+            telemetry.severity_level = "CRITICAL"
+            await db.commit()
+            stream_payload["is_blocked"] = True
+            stream_payload["text"] = "I cannot assist with that request."
+            stream_payload["agent"] = "BLOCKED"
+        else:
+            # 2. TOON Compression
             compressed_prompt = PromptInterceptor.apply_toon_compression(request.message)
-            
-            # Yield: Routing
-            yield f"data: {json.dumps({'status': 'processing', 'message': 'Routing to specialist...'})}\n\n"
-            
-            # 2. Cache Check
+            telemetry.compressed_prompt = compressed_prompt
+            telemetry.toon_tokens = len(tokenizer.encode(compressed_prompt))
+            await db.commit()
+
+            # 3. Cache Check
             cached_data = await ai_cache.get_cached_response(request.role, compressed_prompt)
             if cached_data:
-                # If cached, we simulate a fast typing stream
-                yield f"data: {json.dumps({'status': 'processing', 'message': 'Retrieving from semantic memory...'})}\n\n"
-                await asyncio.sleep(0.2)
-                
-                final_text = cached_data["response"]
-                # Stream the text in chunks
-                words = final_text.split(" ")
-                for word in words:
-                    yield f"data: {json.dumps({'status': 'streaming', 'chunk': word + ' '})}\n\n"
-                    await asyncio.sleep(0.02) # Typing speed
-                    
-                yield f"data: {json.dumps({'status': 'completed', 'agent': cached_data['routed_agent'], 'interaction_id': interaction_id})}\n\n"
-                return
+                latency_ms = int((time.time() - start_time) * 1000)
+                telemetry.latency_ms = latency_ms
+                telemetry.intent_classified = cached_data.get("routed_agent", "unknown")
+                await db.commit()
+                stream_payload["is_cached"] = True
+                stream_payload["text"] = cached_data["response"]
+                stream_payload["agent"] = cached_data.get("routed_agent", "unknown")
+            else:
+                # 4. LangGraph Execution (Cache Miss)
+                # This is the OTEL-sensitive code - runs safely in the endpoint body
+                initial_state = {
+                    "messages": [HumanMessage(content=compressed_prompt)],
+                    "next_agent": "",
+                    "sender": "user",
+                    "errors": [],
+                    "user_id": request.user_id,
+                    "role": request.role
+                }
 
-            # 3. LangGraph Execution (Cache Miss)
-            initial_state = {
-                "messages": [HumanMessage(content=compressed_prompt)],
-                "next_agent": "",
-                "sender": "user",
-                "errors": [],
-                "user_id": request.user_id,
-                "role": request.role
-            }
-            
-            # 1. Explicitly inject credentials into the system environment for Langfuse
-            os.environ["LANGFUSE_PUBLIC_KEY"] = settings.LANGFUSE_PUBLIC_KEY
-            os.environ["LANGFUSE_SECRET_KEY"] = settings.LANGFUSE_SECRET_KEY
-            os.environ["LANGFUSE_HOST"] = settings.LANGFUSE_HOST
-            
-            # 2. Fully isolate Langfuse CallbackHandler initialization and execution
-            # inside an internal coroutine. This ensures OTEL context variables are instantiated
-            # and finalized strictly inside a single asyncio task, bypassing the generator context entirely.
-            async def execute_graph_with_telemetry():
+                os.environ["LANGFUSE_PUBLIC_KEY"] = settings.LANGFUSE_PUBLIC_KEY
+                os.environ["LANGFUSE_SECRET_KEY"] = settings.LANGFUSE_SECRET_KEY
+                os.environ["LANGFUSE_HOST"] = settings.LANGFUSE_HOST
+
                 langfuse_handler = CallbackHandler()
-                return await app_graph.ainvoke(
+                final_state = await app_graph.ainvoke(
                     initial_state,
                     config={
                         "callbacks": [langfuse_handler],
@@ -221,40 +244,79 @@ async def chat_stream_endpoint(request: ChatRequest, db: AsyncSession = Depends(
                         }
                     }
                 )
-                
-            invoke_task = asyncio.create_task(execute_graph_with_telemetry())
-            final_state = await invoke_task
-            
-            last_message = final_state["messages"][-1].content
-            routed_agent = final_state.get("next_agent", "unknown")
-            
-            # Yield: Graph Finished, Start Typing
-            yield f"data: {json.dumps({'status': 'processing', 'message': f'{routed_agent} formulating response...'})}\n\n"
-            
-            # Stream the generated text chunk by chunk to the UI
-            chunk_size = 4
-            words = last_message.split(" ")
-            for i in range(0, len(words), chunk_size):
-                chunk = " ".join(words[i:i+chunk_size]) + " "
-                yield f"data: {json.dumps({'status': 'streaming', 'chunk': chunk})}\n\n"
-                await asyncio.sleep(0.05) # Smooth typing delay
-                
-            # Yield: Done
-            yield f"data: {json.dumps({'status': 'completed', 'agent': routed_agent, 'interaction_id': interaction_id})}\n\n"
 
-            # Cache the result in the background
-            if routed_agent == "catalog_agent":
+                last_message = final_state["messages"][-1].content
+                routed_agent = final_state.get("next_agent", "unknown")
+                routed_model = final_state.get("routed_model", "unknown")
                 latency_ms = int((time.time() - start_time) * 1000)
-                await ai_cache.set_cached_response(request.role, compressed_prompt, {
-                    "response": last_message,
-                    "routed_agent": routed_agent,
-                    "latency_ms": latency_ms,
-                    "interaction_id": interaction_id
-                })
 
-        except Exception as e:
-            logger.exception("CRITICAL STREAMING ORCHESTRATOR CRASH:")
-            yield f"data: {{json.dumps({{'status': 'error', 'message': 'The AI routing engine is currently experiencing degraded performance. Please try again later.'}})}}\n\n"
+                # Persist telemetry
+                telemetry.latency_ms = latency_ms
+                telemetry.intent_classified = routed_agent
+                telemetry.routed_model = routed_model
+                await db.commit()
 
-    # Return the StreamingResponse with the correct SSE media type
+                stream_payload["text"] = last_message
+                stream_payload["agent"] = routed_agent
+
+                # Cache knowledge responses only
+                if routed_agent == "catalog_agent":
+                    await ai_cache.set_cached_response(request.role, compressed_prompt, {
+                        "response": last_message,
+                        "routed_agent": routed_agent,
+                        "latency_ms": latency_ms,
+                        "interaction_id": interaction_id
+                    })
+
+    except Exception as e:
+        logger.exception("CRITICAL STREAMING ORCHESTRATOR CRASH:")
+        telemetry.severity_level = "CRITICAL"
+        telemetry.guardrail_triggered = True
+        await db.commit()
+        stream_payload["error"] = "The AI routing engine is currently experiencing degraded performance. Please try again later."
+
+    # ==========================================
+    # PHASE 2: Pure SSE streaming pump
+    # (No OTEL, no Langfuse, no LLM calls - just yields pre-computed text)
+    # ==========================================
+    async def event_generator():
+        # Handle errors
+        if stream_payload["error"]:
+            error_event = json.dumps({"status": "error", "message": stream_payload["error"]})
+            yield f"data: {error_event}\n\n"
+            return
+
+        # Handle blocked requests
+        if stream_payload["is_blocked"]:
+            block_event = json.dumps({"status": "completed", "response": stream_payload["text"], "agent": "BLOCKED"})
+            yield f"data: {block_event}\n\n"
+            return
+
+        # Status: Processing
+        processing_event = json.dumps({"status": "processing", "message": "Analyzing request..."})
+        yield f"data: {processing_event}\n\n"
+        await asyncio.sleep(0.1)
+
+        if stream_payload["is_cached"]:
+            cache_event = json.dumps({"status": "processing", "message": "Retrieving from semantic memory..."})
+            yield f"data: {cache_event}\n\n"
+            await asyncio.sleep(0.15)
+        else:
+            routing_msg = stream_payload["agent"] + " formulating response..."
+            route_event = json.dumps({"status": "processing", "message": routing_msg})
+            yield f"data: {route_event}\n\n"
+
+        # Stream the pre-computed text chunk by chunk
+        chunk_size = 4
+        words = stream_payload["text"].split(" ")
+        for i in range(0, len(words), chunk_size):
+            chunk = " ".join(words[i:i+chunk_size]) + " "
+            chunk_event = json.dumps({"status": "streaming", "chunk": chunk})
+            yield f"data: {chunk_event}\n\n"
+            await asyncio.sleep(0.04)
+
+        # Final completion event
+        done_event = json.dumps({"status": "completed", "agent": stream_payload["agent"], "interaction_id": interaction_id})
+        yield f"data: {done_event}\n\n"
+
     return StreamingResponse(event_generator(), media_type="text/event-stream")

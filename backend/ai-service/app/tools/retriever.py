@@ -7,6 +7,8 @@ from app.core.config import settings
 from app.core.llm_factory import EmbeddingFactory
 import logging
 import asyncio
+import numpy as np
+from langchain_community.vectorstores.utils import maximal_marginal_relevance
 
 logger = logging.getLogger(__name__)
 
@@ -28,7 +30,7 @@ class HybridRetriever:
     """
     
     @staticmethod
-    async def search_products(query: str, db: AsyncSession, fetch_k: int = 10) -> str:
+    async def search_products(query: str, db: AsyncSession, fetch_k: int = 20) -> str:
         """
         Embeds the query, fetches top 10 vector matches, reranks them using an LLM,
         and returns the top 3 contextual matches.
@@ -51,7 +53,33 @@ class HybridRetriever:
         
         if not matched_products:
             return "No matching products found in the database."
-            
+
+        # ==========================================
+        # STAGE 1.5: MMR Diversity Filtering
+        # ==========================================
+        # 1. Convert PgVector outputs to a clean list of lists for Numpy
+        # SQLAlchemy returns vectors as strings or numpy rows depending on the driver
+        # We ensure they are lists of floats
+        embedding_list = [
+            list(p.embedding) if not isinstance(p.embedding, str) else list(eval(p.embedding)) 
+            for p in matched_products
+        ]
+        
+        # 2. Run MMR Matrix Math (Numpy)
+        try:
+            mmr_indices = maximal_marginal_relevance(
+                np.array(query_vector),
+                embedding_list,
+                k=10, # Reduce from 20 -> 10 most diverse
+                lambda_mult=0.5 # Perfect balance of similarity vs diversity
+            )
+            # 3. Filter the DB results down to the MMR subset
+            diverse_products = [matched_products[i] for i in mmr_indices]
+            logger.info(f"MMR filtering complete. Selected {len(diverse_products)} diverse products out of {len(matched_products)}.")
+        except Exception as e:
+            logger.error(f"MMR execution failed, falling back to top 10 vectors: {e}")
+            diverse_products = matched_products[:10]
+
         # ==========================================
         # STAGE 2: LLM Precision Re-Ranking
         # ==========================================
@@ -60,7 +88,7 @@ class HybridRetriever:
             Document(
                 page_content=p.content,
                 metadata={"product_id": p.product_id, "category": p.metadata_blob.get('category', 'Unknown')}
-            ) for p in matched_products
+            ) for p in diverse_products
         ]
         
         logger.info(f"Passing {len(docs)} documents to NVIDIA Reranker...")

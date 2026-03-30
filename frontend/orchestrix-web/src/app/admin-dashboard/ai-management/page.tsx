@@ -12,10 +12,19 @@ export type TelemetryData = {
   overview: {
     total_interactions: number;
     avg_latency_ms: number;
+    min_latency_ms: number;
+    max_latency_ms: number;
     total_blocked_requests: number;
     token_compression_savings_usd: number;
   };
   intents: Record<string, number>;
+  models: Record<string, number>;
+  security_events: Record<string, number>;
+  token_trends: Array<{
+    date: string;
+    raw_tokens: number;
+    toon_tokens: number;
+  }>;
 };
 
 async function getTelemetryData(): Promise<TelemetryData | null> {

@@ -12,6 +12,7 @@ dependencies = [
     "greenlet>=3.3.2",
     "httpx>=0.28.1",
     "langchain>=1.2.13",
+    "langchain-community>=0.4.1",
     "langchain-core>=1.2.22",
     "langchain-postgres>=0.0.17",
     "langfuse>=4.0.1",
