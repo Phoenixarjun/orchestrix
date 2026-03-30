@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { cn } from '@/lib/utils';
-import { LucideIcon, Package, Wallet, LayoutDashboard, Inbox, Users, Shield, History, Mic } from 'lucide-react';
+import { LucideIcon, Package, Wallet, LayoutDashboard, Inbox, Users, Shield, History, Mic, BrainCircuit } from 'lucide-react';
 import { useAuthHydration } from '@/features/auth/store/authStore';
 
 export interface SidebarLink {
@@ -27,6 +27,7 @@ const roleNavigation: Record<string, SidebarLink[]> = {
     { href: '/admin-dashboard/wallet-requests', label: 'Wallet Requests', icon: Wallet, exact: false },
     { href: '/admin-dashboard/customers', label: 'Customer Management', icon: Users, exact: false },
     { href: '/admin-dashboard/agents', label: 'BPO Management', icon: Shield, exact: false },
+    { href: '/admin-dashboard/ai-management', label: 'AI Management', icon: BrainCircuit, exact: false },
   ],
   ROLE_BPO: [
     { href: '/bpo-dashboard', label: 'Dashboard', icon: LayoutDashboard, exact: true },
