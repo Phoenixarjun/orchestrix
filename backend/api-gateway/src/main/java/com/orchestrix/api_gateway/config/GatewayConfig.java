@@ -36,13 +36,16 @@ public class GatewayConfig {
     @Value("${services.bpo.url}")
     private String bpoServiceUrl;
 
+    // Added the AI Service URL injected from properties
+    @Value("${services.ai.url}")
+    private String aiServiceUrl;
+
     @Bean
     public RouteLocator gatewayRoutes(RouteLocatorBuilder builder) {
         return builder.routes()
                 .route("auth-service", r -> r.path("/api/auth/**")
                         .uri(authServiceUrl))
 
-                // Renamed from "discovery-service" to match the actual target service
                 .route("catalog-service", r -> r.path("/api/products/**")
                         .uri(catalogServiceUrl))
 
@@ -63,6 +66,10 @@ public class GatewayConfig {
 
                 .route("bpo-service", r -> r.path("/api/bpo/**")
                         .uri(bpoServiceUrl))
+
+                // Added the AI Service route (matches FastAPI prefix /api/v1)
+                .route("ai-service", r -> r.path("/api/v1/**")
+                        .uri(aiServiceUrl))
                 .build();
     }
 

@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuthHydration } from '@/features/auth/store/authStore';
 import { Sidebar } from '@/components/layout/Sidebar';
-import { ShieldCheck, Loader2, Package, Wallet, Users, Shield, Menu, X } from 'lucide-react';
+import { ShieldCheck, Loader2, Package, Wallet, Users, Shield, Menu, X, BrainCircuit } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 
 export default function AdminDashboardLayout({ children }: { children: React.ReactNode }) {
@@ -23,6 +23,7 @@ export default function AdminDashboardLayout({ children }: { children: React.Rea
     { href: '/admin-dashboard/wallet-requests', label: 'Wallet Requests', icon: Wallet },
     { href: '/admin-dashboard/customers', label: 'Customer Management', icon: Users },
     { href: '/admin-dashboard/agents', label: 'BPO Management', icon: Shield },
+    { href: '/admin-dashboard/ai-management', label: 'AI Management', icon: BrainCircuit },
   ];
 
   if (!isHydrated || !isAuthenticated || user?.role !== 'ROLE_ADMIN') {

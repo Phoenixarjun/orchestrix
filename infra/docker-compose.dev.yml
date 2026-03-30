@@ -140,6 +140,26 @@ services:
       retries: 5
 
   # ----------------------------------------
+  # NEW: 4.8 AI Database (For Vector Search & Telemetry)
+  # ----------------------------------------
+  postgres-ai:
+    image: pgvector/pgvector:pg16
+    container_name: orchestrix-db-ai
+    environment:
+      POSTGRES_USER: ai_admin
+      POSTGRES_PASSWORD: ai_password
+      POSTGRES_DB: ai_db
+    ports:
+      - "5439:5432" 
+    volumes:
+      - pg_ai_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ai_admin -d ai_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ----------------------------------------
   # 5.a In-Memory Cache (Valkey - Product Service)
   # ----------------------------------------
   valkey:
@@ -173,6 +193,18 @@ services:
       - "6381:6379"
     volumes:
       - valkey_inventory_data:/data
+    command: ["valkey-server", "--appendonly", "yes"]
+
+  # ----------------------------------------
+  # NEW: 5.d In-Memory Cache (Valkey - AI Service)
+  # ----------------------------------------
+  valkey-ai:
+    image: valkey/valkey:8.0-alpine
+    container_name: orchestrix-valkey-ai
+    ports:
+      - "6382:6379"
+    volumes:
+      - valkey_ai_data:/data
     command: ["valkey-server", "--appendonly", "yes"]
 
   # ----------------------------------------
@@ -229,6 +261,8 @@ volumes:
   pg_user_data:
   pg_inventory_data:
   pg_bpo_data:
+  pg_ai_data:
+  valkey_ai_data:
   valkey_product_data:
   valkey_cart_data:
   valkey_inventory_data:
