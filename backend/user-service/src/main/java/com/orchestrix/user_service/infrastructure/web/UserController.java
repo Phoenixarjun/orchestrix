@@ -11,6 +11,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
@@ -31,6 +32,24 @@ public class UserController {
     @GetMapping("/{authId}")
     public ResponseEntity<UserProfileResponse> getUserByAuthId(@PathVariable String authId) {
         return ResponseEntity.ok(userService.getProfileByAuthId(authId));
+    }
+
+    /**
+     * High-performance batch endpoint for cross-service retrieval.
+     * Used by the engagement-service to enrich comments with user profile data.
+     * Example: GET /api/users/batch?ids=u1,u2,u3
+     */
+    @GetMapping("/batch")
+    public ResponseEntity<List<UserProfileResponse>> getUsersBatch(
+            @RequestParam("ids") String ids) {
+        if (ids == null || ids.isBlank()) {
+            return ResponseEntity.badRequest().build();
+        }
+        List<String> authIds = Arrays.stream(ids.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toList();
+        return ResponseEntity.ok(userService.getUsersBatch(authIds));
     }
 
     @PutMapping("/profile")

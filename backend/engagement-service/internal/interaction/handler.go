@@ -12,7 +12,7 @@ type interactionHandler struct {
 }
 
 // NewInteractionHandler wires the HTTP routes to the Service logic
-func NewInteractionHandler(r *gin.RouterGroup, service domain.InteractionService, authMiddleware gin.HandlerFunc) {
+func NewInteractionHandler(r *gin.RouterGroup, service domain.InteractionService, authMiddleware gin.HandlerFunc, optionalAuth gin.HandlerFunc) {
 	handler := &interactionHandler{service: service}
 
 	// Protected Routes (Must be logged in to like/favorite/share)
@@ -25,8 +25,8 @@ func NewInteractionHandler(r *gin.RouterGroup, service domain.InteractionService
 	
 	protected.POST("/:product_id/share", handler.ShareProduct)
 
-	// Public Routes (Anyone can see the total likes)
-	public := r.Group("/products")
+	// Public Routes (Anyone can see the total likes, but OptionalAuth flags if they liked it)
+	public := r.Group("/products").Use(optionalAuth)
 	public.GET("/:product_id/stats", handler.GetProductStats)
 }
 
@@ -97,9 +97,10 @@ func (h *interactionHandler) ShareProduct(c *gin.Context) {
 
 func (h *interactionHandler) GetProductStats(c *gin.Context) {
 	productID := c.Param("product_id")
+	userID := c.GetString("userID")
 
 	// This instantly hits the Valkey/Redis cache via the Service layer
-	totalLikes, err := h.service.GetProductStats(c.Request.Context(), productID)
+	totalLikes, isLiked, err := h.service.GetProductStats(c.Request.Context(), productID, userID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch stats"})
 		return
@@ -107,8 +108,9 @@ func (h *interactionHandler) GetProductStats(c *gin.Context) {
 
 	c.JSON(http.StatusOK, gin.H{
 		"data": gin.H{
-			"product_id":  productID,
-			"total_likes": totalLikes,
+			"product_id":       productID,
+			"total_likes":      totalLikes,
+			"is_liked_by_user": isLiked,
 		},
 	})
 }

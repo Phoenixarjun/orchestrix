@@ -103,14 +103,18 @@ func (s *interactionService) ShareProduct(ctx context.Context, productID, userID
 	return nil
 }
 
-// GetProductStats fetches the total likes from the high-speed Redis cache
-func (s *interactionService) GetProductStats(ctx context.Context, productID string) (int64, error) {
+// GetProductStats fetches total likes from cache and checks user specific like state
+func (s *interactionService) GetProductStats(ctx context.Context, productID string, userID string) (int64, bool, error) {
 	// 99.9% of the time, this returns instantly from RAM
 	likes, err := s.cache.GetTotalLikes(ctx, productID)
 	if err != nil {
-		// Fallback Resiliency: If Redis goes down, we shouldn't fail the request.
-		// In a full implementation, we would run a `COUNT(*)` query on the Postgres DB here.
-		return 0, nil 
+		likes = 0
 	}
-	return likes, nil
+
+	isLiked := false
+	if userID != "" {
+		isLiked, _ = s.repo.HasUserLiked(ctx, productID, userID)
+	}
+
+	return likes, isLiked, nil
 }

@@ -3,6 +3,7 @@ package comment
 import (
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -18,10 +19,12 @@ type commentHandler struct {
 func NewCommentHandler(r *gin.RouterGroup, service domain.CommentService, authMiddleware gin.HandlerFunc) {
 	handler := &commentHandler{service: service}
 
-	// Protected Routes (Must be logged in to comment or delete)
+	// Protected Routes (Must be logged in to comment, delete, upvote, or report)
 	protected := r.Group("/comments").Use(authMiddleware)
 	protected.POST("", handler.AddComment)
 	protected.DELETE("/:comment_id", handler.DeleteComment)
+	protected.POST("/:comment_id/upvote", handler.UpvoteComment)
+	protected.POST("/:comment_id/report", handler.ReportComment)
 
 	// Public Routes (Anyone can read comments)
 	public := r.Group("")
@@ -67,8 +70,7 @@ func (h *commentHandler) AddComment(c *gin.Context) {
 func (h *commentHandler) GetProductComments(c *gin.Context) {
 	productID := c.Param("product_id")
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
-	
-	// Parse the cursor (timestamp) if the user is scrolling down
+
 	var cursor *time.Time
 	if cursorStr := c.Query("cursor"); cursorStr != "" {
 		parsedTime, err := time.Parse(time.RFC3339Nano, cursorStr)
@@ -95,7 +97,7 @@ func (h *commentHandler) GetThread(c *gin.Context) {
 	}
 
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "50"))
-	
+
 	var cursor *time.Time
 	if cursorStr := c.Query("cursor"); cursorStr != "" {
 		parsedTime, err := time.Parse(time.RFC3339Nano, cursorStr)
@@ -121,21 +123,81 @@ func (h *commentHandler) DeleteComment(c *gin.Context) {
 		return
 	}
 
-	userID := c.GetString("userID") // From middleware
+	// The Handler reads both headers and passes them to the Service.
+	// The Service owns the RBAC logic; the Handler is a thin pass-through.
+	requesterID := c.GetString("userID")
+	requesterRole := c.GetString("userRole") // Set by RequireAuth middleware from X-User-Role header
 
-	err = h.service.DeleteComment(c.Request.Context(), commentUUID, userID)
+	err = h.service.DeleteComment(c.Request.Context(), commentUUID, requesterID, requesterRole)
 	if err != nil {
-		if err.Error() == "unauthorized: you can only delete your own comments" {
-			c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+		errMsg := err.Error()
+		if strings.Contains(errMsg, "forbidden") {
+			c.JSON(http.StatusForbidden, gin.H{"error": errMsg})
 			return
 		}
-		if err.Error() == "comment not found" {
-			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		if errMsg == "comment not found" {
+			c.JSON(http.StatusNotFound, gin.H{"error": errMsg})
 			return
 		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete comment"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Internal server error: " + errMsg})
 		return
 	}
 
 	c.JSON(http.StatusOK, gin.H{"message": "Comment deleted successfully"})
+}
+
+func (h *commentHandler) UpvoteComment(c *gin.Context) {
+	commentIDStr := c.Param("comment_id")
+	commentUUID, err := uuid.Parse(commentIDStr)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid comment_id"})
+		return
+	}
+
+	userID := c.GetString("userID")
+
+	err = h.service.UpvoteComment(c.Request.Context(), commentUUID, userID)
+	if err != nil {
+		if err.Error() == "comment not found" {
+			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to upvote comment"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"message": "Comment upvoted successfully"})
+}
+
+type reportCommentRequest struct {
+	Message string `json:"message" binding:"required,max=1000"`
+}
+
+func (h *commentHandler) ReportComment(c *gin.Context) {
+	commentIDStr := c.Param("comment_id")
+	commentUUID, err := uuid.Parse(commentIDStr)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid comment_id"})
+		return
+	}
+
+	var req reportCommentRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "A report message is required"})
+		return
+	}
+
+	userID := c.GetString("userID")
+
+	err = h.service.ReportComment(c.Request.Context(), commentUUID, userID, req.Message)
+	if err != nil {
+		if err.Error() == "comment not found" {
+			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to submit report"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"message": "Report submitted. Thank you for helping keep our community safe."})
 }

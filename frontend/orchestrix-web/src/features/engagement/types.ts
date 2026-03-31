@@ -1,6 +1,14 @@
 export interface EngagementStats {
   product_id: string;
   total_likes: number;
+  is_liked_by_user?: boolean;
+}
+
+export interface UserProfile {
+  auth_id: string;
+  name: string;
+  email: string;
+  profile_image_url: string;
 }
 
 export interface Comment {
@@ -15,6 +23,8 @@ export interface Comment {
   created_at: string;
   updated_at: string;
   is_deleted: boolean;
+  /** Enriched by the Go service via User Service orchestration */
+  user?: UserProfile;
 }
 
 export interface CursorPagination {

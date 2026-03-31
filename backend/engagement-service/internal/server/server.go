@@ -39,7 +39,7 @@ func NewServer(
 
 	// Wire up the Domain Handlers
 	comment.NewCommentHandler(v1, commentSvc, authRequired)
-	interaction.NewInteractionHandler(v1, interactionSvc, authRequired)
+	interaction.NewInteractionHandler(v1, interactionSvc, authRequired, middleware.OptionalAuth())
 
 	// Healthcheck Endpoint
 	engine.GET("/health", func(c *gin.Context) {
