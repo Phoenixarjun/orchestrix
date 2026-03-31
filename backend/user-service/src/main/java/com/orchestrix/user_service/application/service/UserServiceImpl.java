@@ -14,6 +14,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -34,6 +35,29 @@ public class UserServiceImpl implements UserService {
         User user = userRepository.findByAuthId(authId)
                 .orElseGet(() -> createEmptyProfile(authId));
         return mapToResponse(user);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<UserProfileResponse> getUsersBatch(List<String> authIds) {
+        if (authIds == null || authIds.isEmpty()) {
+            return Collections.emptyList();
+        }
+        log.info("[USER_SVC] Batch fetching {} user profiles in chunked queries", authIds.size());
+
+        // SQL IN clause safety: chunk into groups of 500 to stay within DB parameter limits.
+        // Most SQL databases (PostgreSQL, Oracle) reject IN clauses with > 1000 parameters.
+        final int CHUNK_SIZE = 500;
+        List<List<String>> partitions = new java.util.ArrayList<>();
+        for (int i = 0; i < authIds.size(); i += CHUNK_SIZE) {
+            partitions.add(authIds.subList(i, Math.min(i + CHUNK_SIZE, authIds.size())));
+        }
+
+        return partitions.stream()
+                // Each chunk fires one single JOIN query (N+1 eliminated by @EntityGraph)
+                .flatMap(chunk -> userRepository.findAllByAuthIdIn(chunk).stream())
+                .map(this::mapToResponse)
+                .collect(Collectors.toList());
     }
 
     @Override
