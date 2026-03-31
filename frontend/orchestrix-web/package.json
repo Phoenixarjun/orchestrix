@@ -41,7 +41,6 @@
     "recharts": "^3.8.1",
     "remark-gfm": "^4.0.1",
     "shadcn": "^4.0.2",
-    "sonner": "^2.0.7",
     "tabs": "^0.2.0",
     "tailwind-merge": "^3.5.0",
     "toast": "^0.5.4",

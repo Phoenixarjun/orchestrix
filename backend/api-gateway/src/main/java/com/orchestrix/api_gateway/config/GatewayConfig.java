@@ -40,9 +40,6 @@ public class GatewayConfig {
     @Value("${services.ai.url}")
     private String aiServiceUrl;
 
-    @Value("${services.engagement.url}")
-    private String engagementServiceUrl;
-
     @Bean
     public RouteLocator gatewayRoutes(RouteLocatorBuilder builder) {
         return builder.routes()
@@ -69,10 +66,6 @@ public class GatewayConfig {
 
                 .route("bpo-service", r -> r.path("/api/bpo/**")
                         .uri(bpoServiceUrl))
-
-                // The engagement-service MUST come before ai-service, because ai-service captures /api/v1/**
-                .route("engagement-service", r -> r.path("/api/v1/engagement/**")
-                        .uri(engagementServiceUrl))
 
                 // Added the AI Service route (matches FastAPI prefix /api/v1)
                 .route("ai-service", r -> r.path("/api/v1/**")
