@@ -44,5 +44,5 @@ type InteractionService interface {
 	SetLike(ctx context.Context, productID, userID string, state bool) error
 	SetFavorite(ctx context.Context, productID, userID string, state bool) error
 	ShareProduct(ctx context.Context, productID, userID string) error
-	GetProductStats(ctx context.Context, productID string) (totalLikes int64, err error)
+	GetProductStats(ctx context.Context, productID string, userID string) (totalLikes int64, isLiked bool, err error)
 }

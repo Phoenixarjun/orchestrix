@@ -95,3 +95,33 @@ func (r *commentRepository) SoftDelete(ctx context.Context, id uuid.UUID, obfCon
 			"content":    obfContent,
 		}).Error
 }
+
+func (r *commentRepository) SaveUpvote(ctx context.Context, upvote *domain.CommentUpvote) error {
+	return r.db.WithContext(ctx).Create(upvote).Error
+}
+
+func (r *commentRepository) IncrementUpvoteCount(ctx context.Context, commentID uuid.UUID) error {
+	return r.db.WithContext(ctx).
+		Model(&domain.Comment{}).
+		Where("id = ?", commentID).
+		UpdateColumn("upvote_count", gorm.Expr("upvote_count + ?", 1)).Error
+}
+
+func (r *commentRepository) SaveReport(ctx context.Context, report *domain.CommentReport) error {
+	return r.db.WithContext(ctx).Create(report).Error
+}
+
+// FindExistingReport returns the report if a user has already reported this comment, or nil if not.
+func (r *commentRepository) FindExistingReport(ctx context.Context, commentID uuid.UUID, userID string) (*domain.CommentReport, error) {
+	var report domain.CommentReport
+	err := r.db.WithContext(ctx).
+		Where("comment_id = ? AND user_id = ?", commentID, userID).
+		First(&report).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &report, nil
+}

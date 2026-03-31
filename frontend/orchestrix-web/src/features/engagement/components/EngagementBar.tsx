@@ -24,9 +24,9 @@ export function EngagementBar({ productId }: EngagementBarProps) {
     getProductStats(productId).then((stats) => {
       if (stats) {
         setLikes(stats.total_likes);
-        // Note: For a fully "hasLiked" or "hasFavorited" initial state, 
-        // the backend GET /stats endpoint might need to include user-specific context,
-        // or a separate endpoint is hit. Here we will start them false unless populated.
+        if (stats.is_liked_by_user !== undefined) {
+          setIsLiked(stats.is_liked_by_user);
+        }
       }
     });
 

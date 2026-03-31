@@ -49,6 +49,8 @@ func NewPostgresDB(cfg *config.Config) *gorm.DB {
 		&domain.Comment{},
 		&domain.Like{},
 		&domain.Favorite{},
+		&domain.CommentUpvote{},
+		&domain.CommentReport{}, // Moderation reports pipeline
 	)
 	if err != nil {
 		log.Fatalf("CRITICAL: Failed to run database migrations: %v", err)
