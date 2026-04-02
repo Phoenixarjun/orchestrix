@@ -65,6 +65,21 @@ export interface TicketResponse {
 }
 
 // ==========================================
+// CHAT INTERFACES
+// ==========================================
+
+export interface ChatMessage {
+  id?: string;
+  ticketId: string;
+  senderId: string;
+  /** The role of the sender: 'AGENT' or 'CUSTOMER' */
+  senderRole: 'AGENT' | 'CUSTOMER';
+  content: string;
+  /** ISO-8601 timestamp */
+  createdAt: string;
+}
+
+// ==========================================
 // REQUEST/RESPONSE DTOs
 // ==========================================
 

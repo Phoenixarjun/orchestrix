@@ -18,8 +18,9 @@ import (
 )
 
 type Server struct {
-	engine *gin.Engine
-	cfg    *config.Config
+	engine     *gin.Engine
+	cfg        *config.Config
+	commentSvc domain.CommentService
 }
 
 // NewServer wires up the HTTP routes and injects the services
@@ -50,8 +51,9 @@ func NewServer(
 	})
 
 	return &Server{
-		engine: engine,
-		cfg:    cfg,
+		engine:     engine,
+		cfg:        cfg,
+		commentSvc: commentSvc,
 	}
 }
 
@@ -85,6 +87,10 @@ func (s *Server) Run() {
 
 	if err := srv.Shutdown(ctx); err != nil {
 		log.Fatalf("Server forced to shutdown: %v", err)
+	}
+
+	if err := s.commentSvc.Shutdown(ctx); err != nil {
+		log.Printf("CommentService shutdown with warning: %v", err)
 	}
 
 	log.Println("✅ Server exiting gracefully")

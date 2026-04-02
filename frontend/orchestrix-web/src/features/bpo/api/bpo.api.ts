@@ -12,7 +12,7 @@ import type {
   PaginatedResponse,
 } from '../types/bpo.types';
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/bpo/tickets';
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:9007/api/bpo/tickets';
 
 // ==========================================
 // RESPONSE HANDLER

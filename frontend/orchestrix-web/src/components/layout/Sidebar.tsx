@@ -3,7 +3,18 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { cn } from '@/lib/utils';
-import { LucideIcon, Package, Wallet, LayoutDashboard, Inbox, Users, Shield, History, Mic, BrainCircuit } from 'lucide-react';
+import { 
+  LucideIcon, 
+  Package, 
+  Wallet, 
+  LayoutDashboard, 
+  Inbox, 
+  Users, 
+  Shield, 
+  History, 
+  Headset, 
+  BrainCircuit 
+} from 'lucide-react';
 import { useAuthHydration } from '@/features/auth/store/authStore';
 
 export interface SidebarLink {
@@ -30,6 +41,11 @@ const roleNavigation: Record<string, SidebarLink[]> = {
     { href: '/admin-dashboard/ai-management', label: 'AI Management', icon: BrainCircuit, exact: false },
   ],
   ROLE_BPO: [
+    { href: '/bpo-dashboard', label: 'Dashboard', icon: LayoutDashboard, exact: true },
+    { href: '/bpo-dashboard/queue', label: 'Ticket Queue', icon: Inbox, exact: true },
+    { href: '/bpo-dashboard/history', label: 'Ticket History', icon: History, exact: true },
+  ],
+  BPO: [
     { href: '/bpo-dashboard', label: 'Dashboard', icon: LayoutDashboard, exact: true },
     { href: '/bpo-dashboard/queue', label: 'Ticket Queue', icon: Inbox, exact: true },
     { href: '/bpo-dashboard/history', label: 'Ticket History', icon: History, exact: true },
@@ -119,29 +135,29 @@ export function Sidebar({ title, links, className, variant = 'default' }: Sideba
                 "flex h-8 w-8 items-center justify-center rounded-lg shadow-inner",
                 user.role === 'ROLE_ADMIN' 
                   ? 'bg-blue-500/10 text-blue-500 border border-blue-500/20' 
-                  : 'bg-green-500/10 text-green-500 border border-green-500/20'
+                  : 'bg-brand-primary/10 text-brand-primary border border-brand-primary/20'
               )}>
                 {user.role === 'ROLE_ADMIN' ? (
                   <Shield className="h-4 w-4" />
                 ) : (
-                  <Mic className="h-4 w-4" />
+                  <Headset className="h-4 w-4" />
                 )}
               </div>
               <div className="flex-1 overflow-hidden">
                 <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
-                  {user.role === 'ROLE_ADMIN' ? 'Secure' : 'Operator'}
+                  {user.role === 'ROLE_ADMIN' ? 'Secure' : 'BPO Agent'}
                 </p>
                 <p className="text-xs font-bold text-foreground truncate">
-                  {user.role === 'ROLE_ADMIN' ? 'Admin Dashboard' : 'BPO Agent'}
+                  {user.role === 'ROLE_ADMIN' ? 'Admin Dashboard' : 'Support Command'}
                 </p>
               </div>
             </div>
           ) : (
             <div className={cn(
               "flex h-9 w-9 items-center justify-center rounded-lg border border-border/40 bg-background/30 shadow-sm",
-              user.role === 'ROLE_ADMIN' ? 'text-blue-500' : 'text-green-500'
+              user.role === 'ROLE_ADMIN' ? 'text-blue-500' : 'text-brand-primary'
             )} title={user.role === 'ROLE_ADMIN' ? 'Admin Dashboard' : 'BPO Agent'}>
-              {user.role === 'ROLE_ADMIN' ? <Shield className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+              {user.role === 'ROLE_ADMIN' ? <Shield className="h-4 w-4" /> : <Headset className="h-4 w-4" />}
             </div>
           )}
         </div>
