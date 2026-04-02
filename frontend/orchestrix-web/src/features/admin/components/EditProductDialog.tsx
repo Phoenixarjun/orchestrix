@@ -31,15 +31,18 @@ interface EditProductDialogProps {
   onSuccess: () => void;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  products: { category: string }[];
 }
 
-export function EditProductDialog({ product, onSuccess, open, onOpenChange }: EditProductDialogProps) {
+export function EditProductDialog({ product, onSuccess, open, onOpenChange, products }: EditProductDialogProps) {
   const { token } = useAuthHydration();
   const [serverError, setServerError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [warningMessage, setWarningMessage] = useState<string | null>(null);
   const [stockQuantity, setStockQuantity] = useState<number>(0);
   const [isLoadingStock, setIsLoadingStock] = useState(false);
+
+  const categories = Array.from(new Set(products.map((p) => p.category))).sort();
 
   const {
     register,
@@ -126,17 +129,13 @@ export function EditProductDialog({ product, onSuccess, open, onOpenChange }: Ed
       if (catalogResult.success && inventoryResult.success) {
         setSuccessMessage(`"${data.name}" and stock updated successfully.`);
         onSuccess();
-        setTimeout(() => {
-          handleClose(false);
-        }, 1400);
+        handleClose(false);
       } else if (catalogResult.success && !inventoryResult.success) {
         setWarningMessage(
           `Product details saved, but stock update failed. Please try again.`
         );
         onSuccess();
-        setTimeout(() => {
-          handleClose(false);
-        }, 4000);
+        handleClose(false);
       } else {
         setServerError('message' in catalogResult ? catalogResult.message : 'Failed to update product.');
       }
@@ -205,12 +204,25 @@ export function EditProductDialog({ product, onSuccess, open, onOpenChange }: Ed
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <Input
-                label="Category *"
-                placeholder="e.g. Electronics"
-                error={errors.category?.message}
+              <label
+                htmlFor="edit-category"
+                className="mb-1.5 block text-sm font-medium text-foreground"
+              >
+                Category *
+              </label>
+              <select
+                id="edit-category"
                 {...register('category')}
-              />
+                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <option value="">Select a category...</option>
+                {categories.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+              </select>
+              <FieldError message={errors.category?.message} />
             </div>
             <div>
               <Input

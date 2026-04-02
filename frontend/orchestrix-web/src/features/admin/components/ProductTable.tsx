@@ -23,6 +23,7 @@ interface ProductTableProps {
   products: ProductResponse[];
   isLoading: boolean;
   onRefresh: () => void;
+  allProducts?: ProductResponse[];
 }
 
 function ProductRowSkeleton() {
@@ -59,7 +60,7 @@ function ProductRowSkeleton() {
   );
 }
 
-export function ProductTable({ products, isLoading, onRefresh }: ProductTableProps) {
+export function ProductTable({ products, isLoading, onRefresh, allProducts }: ProductTableProps) {
   const router = useRouter();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -260,6 +261,7 @@ export function ProductTable({ products, isLoading, onRefresh }: ProductTablePro
                         open={true}
                         onOpenChange={(open) => !open && setEditingId(null)}
                         onSuccess={onRefresh}
+                        products={allProducts ?? products}
                       />
                     )}
                     {deletingId === product.id && (
