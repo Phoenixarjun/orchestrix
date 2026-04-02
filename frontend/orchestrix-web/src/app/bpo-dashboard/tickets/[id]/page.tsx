@@ -10,6 +10,7 @@ import { useToast } from '@/components/toast/ToastProvider';
 import { Customer360 } from '@/features/bpo/components/Customer360';
 import { ResolutionForm } from '@/features/bpo/components/ResolutionForm';
 import { InteractionLogManager } from '@/features/bpo/components/InteractionLogManager';
+import { LiveChatArea } from '@/features/bpo/components/LiveChatArea';
 import { TicketDetailSkeleton } from '@/features/bpo/components/Skeletons';
 import { ResolveTicketRequest, TicketStatus } from '@/features/bpo/types/bpo.types';
 
@@ -178,8 +179,24 @@ export default function TicketDetailPage() {
           />
         </div>
 
-        {/* Right Column - Resolution Form */}
-        <div className="lg:col-span-2">
+        {/* Right Column - Live Chat + Resolution Form */}
+        <div className="lg:col-span-2 flex flex-col gap-6">
+
+          {/* ✦ NEW: Real-Time Chat Area — injected above resolution form */}
+          {/* This is the STOMP-powered live chat with SWR history hydration. */}
+          {/* The fixed height (h-72 inside the component) prevents it from  */}
+          {/* pushing the Resolve button off the screen.                     */}
+          <div className="flex flex-col" style={{ minHeight: 0 }}>
+            <LiveChatArea
+              ticketId={activeTicket.id}
+              agentId={activeTicket.agentId || 'agent'}
+            />
+          </div>
+
+          {/* ─────────────────────────────────────────────────── */}
+          {/* Existing Resolution workflow — UNTOUCHED            */}
+          {/* Preserves the Saga-pattern refund/order update logic */}
+          {/* ─────────────────────────────────────────────────── */}
           <div className="rounded-xl border border-border bg-card p-6 shadow-sm">
             <h2 className="text-lg font-semibold text-foreground mb-6 flex items-center gap-2">
               <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-accent/10 text-sm font-bold text-brand-accent">
@@ -197,7 +214,7 @@ export default function TicketDetailPage() {
           </div>
 
           {/* Guidelines */}
-          <div className="mt-6 rounded-xl border border-border bg-muted/30 p-4">
+          <div className="rounded-xl border border-border bg-muted/30 p-4">
             <h3 className="text-sm font-medium text-foreground mb-2">Resolution Guidelines</h3>
             <ul className="space-y-1 text-xs text-muted-foreground">
               <li>• Always document the steps taken to resolve the issue</li>

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -32,6 +33,7 @@ type commentService struct {
 	repo       domain.CommentRepository
 	publisher  broker.EventPublisher
 	httpClient *http.Client
+	wg         *sync.WaitGroup
 }
 
 // NewCommentService injects the repository, Kafka publisher, and an HTTP client for User Service calls.
@@ -41,6 +43,7 @@ func NewCommentService(repo domain.CommentRepository, publisher broker.EventPubl
 		publisher: publisher,
 		// Reusable HTTP client with a tight timeout to avoid hanging goroutines.
 		httpClient: &http.Client{Timeout: 5 * time.Second},
+		wg:         &sync.WaitGroup{},
 	}
 }
 
@@ -199,7 +202,9 @@ func (s *commentService) AddComment(ctx context.Context, productID, userID, cont
 	}
 
 	// 6. Fire Asynchronous Event to Kafka
+	s.wg.Add(1)
 	go func(c *domain.Comment) {
+		defer s.wg.Done()
 		_ = s.publisher.PublishEvent(context.Background(), "CommentCreated", map[string]interface{}{
 			"comment_id": c.ID,
 			"product_id": c.ProductID,
@@ -292,7 +297,9 @@ func (s *commentService) DeleteComment(ctx context.Context, commentID uuid.UUID,
 		return err
 	}
 
+	s.wg.Add(1)
 	go func(cid uuid.UUID, pid, uid string) {
+		defer s.wg.Done()
 		_ = s.publisher.PublishEvent(context.Background(), "CommentDeleted", map[string]interface{}{
 			"comment_id": cid,
 			"product_id": pid,
@@ -331,7 +338,9 @@ func (s *commentService) UpvoteComment(ctx context.Context, commentID uuid.UUID,
 		return err
 	}
 
+	s.wg.Add(1)
 	go func(cid uuid.UUID, uid string) {
+		defer s.wg.Done()
 		_ = s.publisher.PublishEvent(context.Background(), "CommentUpvoted", map[string]interface{}{
 			"comment_id": cid,
 			"user_id":    uid,
@@ -378,4 +387,25 @@ func (s *commentService) ReportComment(ctx context.Context, commentID uuid.UUID,
 	}
 
 	return s.repo.SaveReport(ctx, report)
+}
+
+// Shutdown gracefully waits for all pending background tasks (like Kafka event publishing) to complete,
+// aborting if the context deadline is exceeded.
+func (s *commentService) Shutdown(ctx context.Context) error {
+	fmt.Println("[SHUTDOWN] CommentService: waiting for background publishers to finish...")
+	done := make(chan struct{})
+
+	go func() {
+		s.wg.Wait()
+		close(done)
+	}()
+
+	select {
+	case <-done:
+		fmt.Println("[SHUTDOWN] CommentService: all background publishers finished safely.")
+		return nil
+	case <-ctx.Done():
+		fmt.Println("[SHUTDOWN] ⚠ WARNING ⚠ Forcing shutdown, some background tasks lost due to timeout.")
+		return ctx.Err()
+	}
 }
