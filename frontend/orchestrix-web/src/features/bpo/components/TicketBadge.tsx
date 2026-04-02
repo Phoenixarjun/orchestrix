@@ -31,9 +31,9 @@ const CATEGORY_DARK_CLASS: Record<TicketCategory, string> = {
 export function TicketBadge({ status, category, size = 'md', className }: TicketBadgeProps) {
   // Render status badge
   if (status) {
-    const colors = TICKET_STATUS_COLORS[status];
-    const label = TICKET_STATUS_LABELS[status];
-    const darkClass = STATUS_DARK_CLASS[status];
+    const colors = TICKET_STATUS_COLORS[status] || TICKET_STATUS_COLORS[TicketStatus.CLOSED];
+    const label = TICKET_STATUS_LABELS[status] || status;
+    const darkClass = STATUS_DARK_CLASS[status] || 'ticket-badge-slate';
 
     return (
       <span
@@ -56,9 +56,9 @@ export function TicketBadge({ status, category, size = 'md', className }: Ticket
 
   // Render category badge
   if (category) {
-    const colors = TICKET_CATEGORY_COLORS[category];
-    const label = TICKET_CATEGORY_LABELS[category];
-    const darkClass = CATEGORY_DARK_CLASS[category];
+    const colors = TICKET_CATEGORY_COLORS[category] || TICKET_CATEGORY_COLORS[TicketCategory.OTHER];
+    const label = TICKET_CATEGORY_LABELS[category] || category;
+    const darkClass = CATEGORY_DARK_CLASS[category] || 'ticket-badge-slate';
 
     return (
       <span

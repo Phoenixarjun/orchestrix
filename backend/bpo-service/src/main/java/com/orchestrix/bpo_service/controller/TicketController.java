@@ -15,6 +15,7 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/bpo/tickets")
+@CrossOrigin(origins = "*")
 @RequiredArgsConstructor
 public class TicketController {
 
@@ -29,7 +30,20 @@ public class TicketController {
         return ResponseEntity.ok(mapToResponse(created));
     }
 
-    // 2. BPO Agent clicks "Get Next Ticket" (Uses the Pessimistic Lock!)
+    // 2. Get a specific ticket by ID (Customer or Agent)
+    @GetMapping("/{ticketId}")
+    public ResponseEntity<TicketResponse> getTicketById(@PathVariable String ticketId) {
+        UUID id;
+        try {
+            id = UUID.fromString(ticketId);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().build(); // 400 for malformed UUID
+        }
+        return ticketService.getTicketById(id)
+                .map(ticket -> ResponseEntity.ok(mapToResponse(ticket)))
+                .orElseGet(() -> ResponseEntity.notFound().build()); // 404 if not found
+    }
+
     @PostMapping("/claim")
     public ResponseEntity<TicketResponse> claimTicket(@RequestHeader("X-User-Id") String agentId) {
         return ticketService.claimNextAvailableTicket(agentId)
@@ -99,6 +113,11 @@ public class TicketController {
                 content, historyPage.getNumber(), historyPage.getSize(), 
                 historyPage.getTotalElements(), historyPage.getTotalPages()
         ));
+    }
+
+    @GetMapping("/{ticketId}/messages")
+    public ResponseEntity<List<com.orchestrix.bpo_service.domain.model.TicketMessage>> getChatHistory(@PathVariable UUID ticketId) {
+        return ResponseEntity.ok(ticketService.getChatHistory(ticketId));
     }
 
     private TicketResponse mapToResponse(SupportTicket ticket) {
