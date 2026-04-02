@@ -2,7 +2,7 @@
 
 import { useState, useCallback } from 'react';
 import { useAuthHydration } from '@/features/auth/store/authStore';
-import { getAdminProducts, type ProductResponse } from '@/features/admin/api/adminProducts';
+import { getAdminProducts, getAllProductsForCategories, type ProductResponse } from '@/features/admin/api/adminProducts';
 import { ProductTable } from '@/features/admin/components/ProductTable';
 import { CreateProductDialog } from '@/features/admin/components/CreateProductDialog';
 import { LayoutDashboard, RefreshCw, AlertTriangle } from 'lucide-react';
@@ -15,6 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 export function AdminProductsView() {
   const { token } = useAuthHydration();
   const [products, setProducts] = useState<ProductResponse[]>([]);
+  const [allProductsForCategories, setAllProductsForCategories] = useState<ProductResponse[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -65,6 +66,29 @@ export function AdminProductsView() {
     setPage(1);
   }, [debouncedSearch, category, brand]);
 
+  // Fetch all products for category dropdown
+  useEffect(() => {
+    const fetchAllProductsForCategories = async () => {
+      if (!token) return;
+      const result = await getAllProductsForCategories(token);
+      if (result.success) {
+        setAllProductsForCategories(result.data);
+      }
+    };
+    fetchAllProductsForCategories();
+  }, [token]);
+
+  // Derived brands based on selected category
+  const availableBrands = category === 'ALL'
+    ? Array.from(new Set(allProductsForCategories.map(p => p.brand))).sort()
+    : Array.from(new Set(allProductsForCategories.filter(p => p.category === category).map(p => p.brand))).sort();
+
+  // Reset brand when category changes
+  const handleCategoryChange = (newCategory: string) => {
+    setCategory(newCategory);
+    setBrand('ALL');
+  };
+
   return (
     <div className="space-y-6">
       {/* ---- Page Header ---- */}
@@ -98,7 +122,7 @@ export function AdminProductsView() {
             <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} />
             Refresh
           </Button>
-          <CreateProductDialog onSuccess={fetchProducts} />
+          <CreateProductDialog onSuccess={fetchProducts} products={allProductsForCategories} />
         </div>
       </div>
 
@@ -124,16 +148,15 @@ export function AdminProductsView() {
           />
         </div>
         <div className="flex flex-col sm:flex-row gap-3">
-          <Select value={category} onValueChange={setCategory}>
+          <Select value={category} onValueChange={handleCategoryChange}>
             <SelectTrigger className="w-full sm:w-[160px] h-10 bg-background">
               <SelectValue placeholder="Category" />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="ALL">All Categories</SelectItem>
-              <SelectItem value="Electronics">Electronics</SelectItem>
-              <SelectItem value="Fashion">Fashion</SelectItem>
-              <SelectItem value="Home & Garden">Home & Garden</SelectItem>
-              <SelectItem value="Sports">Sports</SelectItem>
+              {Array.from(new Set(allProductsForCategories.map(p => p.category))).sort().map(cat => (
+                <SelectItem key={cat} value={cat}>{cat}</SelectItem>
+              ))}
             </SelectContent>
           </Select>
           
@@ -143,17 +166,16 @@ export function AdminProductsView() {
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="ALL">All Brands</SelectItem>
-              <SelectItem value="Apple">Apple</SelectItem>
-              <SelectItem value="Samsung">Samsung</SelectItem>
-              <SelectItem value="Sony">Sony</SelectItem>
-              <SelectItem value="Nike">Nike</SelectItem>
+              {availableBrands.map(brandName => (
+                <SelectItem key={brandName} value={brandName}>{brandName}</SelectItem>
+              ))}
             </SelectContent>
           </Select>
         </div>
       </div>
 
       {/* ---- Product Table ---- */}
-      <ProductTable products={products} isLoading={isLoading} onRefresh={fetchProducts} />
+      <ProductTable products={products} isLoading={isLoading} onRefresh={fetchProducts} allProducts={allProductsForCategories} />
 
       {/* ---- Pagination ---- */}
       <div className="flex flex-col sm:flex-row items-center justify-between border-t border-border pt-4 gap-4">
