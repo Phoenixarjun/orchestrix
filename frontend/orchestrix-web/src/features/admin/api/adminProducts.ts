@@ -205,3 +205,33 @@ export async function deleteProduct(
     return { success: false, message: 'A network error occurred while deleting the product.' };
   }
 }
+
+/**
+ * Fetch all products with a high limit to get all categories for dropdowns.
+ * Uses a high limit (10000) to ensure we get all products.
+ */
+export async function getAllProductsForCategories(
+  token: string
+): Promise<ApiResult<ProductResponse[]>> {
+  try {
+    const url = new URL(`${API_URL}/api/products`);
+    url.searchParams.append('limit', '10000');
+    url.searchParams.append('page', '1');
+
+    const res = await fetch(url.toString(), {
+      method: 'GET',
+      headers: getAdminHeaders(token),
+      cache: 'no-store',
+    });
+
+    if (!res.ok) {
+      return { success: false, message: 'Failed to fetch all products for categories.' };
+    }
+
+    const data: ProductResponse[] = await res.json();
+    return { success: true, data };
+  } catch (error) {
+    console.error('[Admin] getAllProductsForCategories error:', error);
+    return { success: false, message: 'Unable to fetch categories.' };
+  }
+}
