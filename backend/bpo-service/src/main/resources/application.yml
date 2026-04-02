@@ -28,7 +28,28 @@ spring:
       properties:
         enable.idempotence: true
 
+  # ─────────────────────────────────────────────
+  # Redis – ephemeral online-agent presence store
+  # ─────────────────────────────────────────────
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+
+  # Enable @Scheduled tasks (SLA Watchdog)
+  task:
+    scheduling:
+      enabled: true
+
 logging:
   level:
     org.springframework.web: INFO
     com.orchestrix: DEBUG
+    org.springframework.messaging.simp: INFO
+
+bpo:
+  sla:
+    # Minutes before a NEW ticket is escalated (SLA window)
+    threshold-minutes: 20
+  redis:
+    online-agents-key: bpo:online_agents

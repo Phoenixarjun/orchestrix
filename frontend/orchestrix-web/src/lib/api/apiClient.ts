@@ -25,7 +25,7 @@ export async function secureFetch(
   url: string,
   options: RequestInit = {}
 ): Promise<Response> {
-  const token = useAuthStore.getState().token;
+  const { token, user } = useAuthStore.getState();
   
   // Create a new Headers instance from existing options
   const headers = new Headers(options.headers);
@@ -33,6 +33,14 @@ export async function secureFetch(
   // Inject Bearer token if it exists and isn't already set
   if (token && !headers.has('Authorization')) {
     headers.set('Authorization', `Bearer ${token}`);
+  }
+
+  // Inject Gateway wrapper headers for direct microservice connection
+  if (user?.id && !headers.has('X-User-Id')) {
+    headers.set('X-User-Id', user.id);
+  }
+  if (user?.role && !headers.has('X-User-Role')) {
+    headers.set('X-User-Role', user.role);
   }
 
   const securedOptions = {
