@@ -8,41 +8,56 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/segmentio/kafka-go"
 	"github.com/orchestrix/discovery-service/internal/domain"
 	"github.com/orchestrix/discovery-service/internal/models"
+	"github.com/segmentio/kafka-go"
 )
 
-type KafkaProducer struct {
+type KafkaWriterInterface interface {
+	WriteMessages(ctx context.Context, msgs ...kafka.Message) error
+	Close() error
+}
+
+type realKafkaWriter struct {
 	writer *kafka.Writer
+}
+
+func (r *realKafkaWriter) WriteMessages(ctx context.Context, msgs ...kafka.Message) error {
+	return r.writer.WriteMessages(ctx, msgs...)
+}
+
+func (r *realKafkaWriter) Close() error {
+	return r.writer.Close()
+}
+
+type KafkaProducer struct {
+	writer KafkaWriterInterface
 }
 
 // NewKafkaProducer initializes the connection to Redpanda/Kafka
 func NewKafkaProducer(brokerURL string, topic string) *KafkaProducer {
 	w := &kafka.Writer{
-		Addr:     kafka.TCP(brokerURL),
-		Topic:    topic,
-		Balancer: &kafka.LeastBytes{}, // FAANG best practice for load balancing messages
-		
-		// 🔥 PRODUCER RELIABILITY & IDEMPOTENCY SETTINGS 🔥
-		RequiredAcks:           kafka.RequireAll, // Wait for all replicas to acknowledge the write (No data loss)
-		MaxAttempts:            10,               // Retry up to 10 times on transient network failures
-		WriteTimeout:           10 * time.Second, // Prevent goroutine leaks if broker completely hangs
+		Addr:                   kafka.TCP(brokerURL),
+		Topic:                  topic,
+		Balancer:               &kafka.LeastBytes{},
+		RequiredAcks:           kafka.RequireAll,
+		MaxAttempts:            10,
+		WriteTimeout:           10 * time.Second,
 		ReadTimeout:            10 * time.Second,
-		AllowAutoTopicCreation: false,            // Strict mode: Prevent accidental topic creation from typos
+		AllowAutoTopicCreation: false,
 	}
 
-	return &KafkaProducer{writer: w}
+	return &KafkaProducer{writer: &realKafkaWriter{writer: w}}
 }
 
 // PublishProductEvent converts the event to JSON and sends it asynchronously
-func (p *KafkaProducer) PublishProductEvent(eventType domain.EventType, product *models.Product) error {  
+func (p *KafkaProducer) PublishProductEvent(eventType domain.EventType, product *models.Product) error {
 	// 1. Construct the event with a unique EventID for Consumer-side Idempotency (Deduplication)
 	event := domain.ProductEvent{
 		EventID:   uuid.New().String(),
 		EventType: eventType,
 		Timestamp: time.Now().UTC(),
-		
+
 		ProductID: product.ID.Hex(),
 		Name:      product.Name,
 		Brand:     product.Brand,
@@ -70,7 +85,7 @@ func (p *KafkaProducer) PublishProductEvent(eventType domain.EventType, product 
 				Value: eventBytes,
 			},
 		)
-		
+
 		if err != nil {
 			log.Printf("⚠️ Failed to publish %s event to Kafka: %v\n", eventType, err)
 		} else {

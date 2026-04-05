@@ -13,7 +13,6 @@ import (
 	"github.com/orchestrix/discovery-service/internal/domain"
 	"github.com/orchestrix/discovery-service/internal/models"
 	"github.com/orchestrix/discovery-service/internal/repository"
-	"github.com/orchestrix/discovery-service/pkg/db"
 	"github.com/redis/go-redis/v9"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -42,54 +41,71 @@ type CacheRepository interface {
 	Delete(ctx context.Context, key string) error
 }
 
-type mongoRepo struct{}
-
-func (m *mongoRepo) CreateProduct(p *models.Product) error { return repository.CreateProduct(p) }
-func (m *mongoRepo) GetProducts(f bson.M, p int64, l int64) ([]models.Product, error) {
-	return repository.GetProducts(f, p, l)
+type mongoRepo struct {
+	repo *repository.MongoProductRepository
 }
-func (m *mongoRepo) CountProducts(f bson.M) (int64, error) { return repository.CountProducts(f) }
+
+func NewMongoRepo(coll *mongo.Collection) ProductRepository {
+	return &mongoRepo{
+		repo: repository.NewMongoProductRepository(coll),
+	}
+}
+
+func (m *mongoRepo) CreateProduct(p *models.Product) error { return m.repo.CreateProduct(p) }
+func (m *mongoRepo) GetProducts(f bson.M, p int64, l int64) ([]models.Product, error) {
+	return m.repo.GetProducts(f, p, l)
+}
+func (m *mongoRepo) CountProducts(f bson.M) (int64, error) { return m.repo.CountProducts(f) }
 func (m *mongoRepo) GetProductByID(id string) (*models.Product, error) {
-	return repository.GetProductByID(id)
+	return m.repo.GetProductByID(id)
 }
 func (m *mongoRepo) UpdateProduct(id string, p *models.Product) error {
-	return repository.UpdateProduct(id, p)
+	return m.repo.UpdateProduct(id, p)
 }
-func (m *mongoRepo) DeleteProduct(id string) error { return repository.DeleteProduct(id) }
+func (m *mongoRepo) DeleteProduct(id string) error { return m.repo.DeleteProduct(id) }
 
 type noOpProducer struct{}
 
 func (n *noOpProducer) PublishProductEvent(et domain.EventType, p *models.Product) error { return nil }
 
-type redisCache struct{ client *redis.Client }
-
-func (r *redisCache) Get(ctx context.Context, key string) (string, error) {
-	return r.client.Get(ctx, key).Result()
+type RedisCache struct {
+	Client *redis.Client
 }
-func (r *redisCache) Set(ctx context.Context, key string, value interface{}, exp time.Duration) error {
+
+func (r *RedisCache) Get(ctx context.Context, key string) (string, error) {
+	return r.Client.Get(ctx, key).Result()
+}
+func (r *RedisCache) Set(ctx context.Context, key string, value interface{}, exp time.Duration) error {
 	bytes, _ := json.Marshal(value)
-	return r.client.Set(ctx, key, bytes, exp).Err()
+	return r.Client.Set(ctx, key, bytes, exp).Err()
 }
-func (r *redisCache) Delete(ctx context.Context, key string) error {
-	return r.client.Del(ctx, key).Err()
+func (r *RedisCache) Delete(ctx context.Context, key string) error {
+	return r.Client.Del(ctx, key).Err()
 }
 
-type noOpCache struct{}
+type NoOpCache struct{}
 
-func (n *noOpCache) Get(ctx context.Context, key string) (string, error) { return "", redis.Nil }
-func (n *noOpCache) Set(ctx context.Context, key string, value interface{}, exp time.Duration) error {
+func (n *NoOpCache) Get(ctx context.Context, key string) (string, error) { return "", redis.Nil }
+func (n *NoOpCache) Set(ctx context.Context, key string, value interface{}, exp time.Duration) error {
 	return nil
 }
-func (n *noOpCache) Delete(ctx context.Context, key string) error { return nil }
+func (n *NoOpCache) Delete(ctx context.Context, key string) error { return nil }
 
-var Repo ProductRepository = &mongoRepo{}
-var Producer EventProducer = &noOpProducer{}
-var Cache CacheRepository = &noOpCache{} // Defaults to no-op if Redis is down
+func NewNoOpCache() CacheRepository {
+	return &NoOpCache{}
+}
 
-// InitCache is called by main.go to inject the live Redis client
-func InitCache() {
-	if db.RedisClient != nil {
-		Cache = &redisCache{client: db.RedisClient}
+type ProductHandler struct {
+	Repo     ProductRepository
+	Cache    CacheRepository
+	Producer EventProducer
+}
+
+func NewProductHandler(repo ProductRepository, cache CacheRepository, prod EventProducer) *ProductHandler {
+	return &ProductHandler{
+		Repo:     repo,
+		Cache:    cache,
+		Producer: prod,
 	}
 }
 
@@ -100,7 +116,7 @@ type PaginatedResponse struct {
 }
 
 // POST /api/products
-func CreateProduct(c *gin.Context) {
+func (h *ProductHandler) CreateProduct(c *gin.Context) {
 	var product models.Product
 
 	if err := c.ShouldBindJSON(&product); err != nil {
@@ -108,7 +124,7 @@ func CreateProduct(c *gin.Context) {
 		return
 	}
 
-	if err := Repo.CreateProduct(&product); err != nil {
+	if err := h.Repo.CreateProduct(&product); err != nil {
 		if mongo.IsDuplicateKeyError(err) {
 			c.JSON(http.StatusConflict, gin.H{"error": "A product with this name already exists"})
 			return
@@ -118,12 +134,12 @@ func CreateProduct(c *gin.Context) {
 		return
 	}
 
-	_ = Producer.PublishProductEvent(domain.ProductCreated, &product)
+	_ = h.Producer.PublishProductEvent(domain.ProductCreated, &product)
 	c.JSON(http.StatusCreated, product)
 }
 
 // GET /api/products
-func GetProducts(c *gin.Context) {
+func (h *ProductHandler) GetProducts(c *gin.Context) {
 	// 1. Generate a deterministic Cache Key based on the exact URL query string
 	cacheKey := "products:search:" + c.Request.URL.Query().Encode()
 
@@ -131,7 +147,7 @@ func GetProducts(c *gin.Context) {
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
 
-	cachedData, err := Cache.Get(ctx, cacheKey)
+	cachedData, err := h.Cache.Get(ctx, cacheKey)
 	if err == nil && cachedData != "" {
 		// CACHE HIT! Return immediately.
 		var response PaginatedResponse
@@ -202,13 +218,13 @@ func GetProducts(c *gin.Context) {
 		limit = 100
 	}
 
-	products, err := Repo.GetProducts(filter, page, limit)
+	products, err := h.Repo.GetProducts(filter, page, limit)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch products"})
 		return
 	}
 
-	totalCount, err := Repo.CountProducts(filter)
+	totalCount, err := h.Repo.CountProducts(filter)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to count products"})
 		return
@@ -221,7 +237,7 @@ func GetProducts(c *gin.Context) {
 
 		payload := PaginatedResponse{Products: products, TotalCount: totalCount}
 		// Expire the list cache every 3 minutes (Eventual Consistency)
-		_ = Cache.Set(bgCtx, cacheKey, payload, 3*time.Minute)
+		_ = h.Cache.Set(bgCtx, cacheKey, payload, 3*time.Minute)
 	}()
 
 	c.Header("Access-Control-Expose-Headers", "X-Total-Count, X-Cache")
@@ -231,7 +247,7 @@ func GetProducts(c *gin.Context) {
 }
 
 // GET /api/products/:id
-func GetProductByID(c *gin.Context) {
+func (h *ProductHandler) GetProductByID(c *gin.Context) {
 	id := c.Param("id")
 	cacheKey := "product:id:" + id
 
@@ -239,7 +255,7 @@ func GetProductByID(c *gin.Context) {
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
 
-	cachedData, err := Cache.Get(ctx, cacheKey)
+	cachedData, err := h.Cache.Get(ctx, cacheKey)
 	if err == nil && cachedData != "" {
 		var product models.Product
 		_ = json.Unmarshal([]byte(cachedData), &product)
@@ -249,7 +265,7 @@ func GetProductByID(c *gin.Context) {
 	}
 
 	// 2. Cache Miss - Hit DB
-	product, err := Repo.GetProductByID(id)
+	product, err := h.Repo.GetProductByID(id)
 	if err != nil {
 		if err == primitive.ErrInvalidHex {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid Product ID format"})
@@ -263,7 +279,7 @@ func GetProductByID(c *gin.Context) {
 	go func() {
 		bgCtx, bgCancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer bgCancel()
-		_ = Cache.Set(bgCtx, cacheKey, product, 1*time.Hour) // Cache specific items for longer
+		_ = h.Cache.Set(bgCtx, cacheKey, product, 1*time.Hour) // Cache specific items for longer
 	}()
 
 	c.Header("X-Cache", "MISS")
@@ -271,7 +287,7 @@ func GetProductByID(c *gin.Context) {
 }
 
 // PUT /api/products/:id
-func UpdateProduct(c *gin.Context) {
+func (h *ProductHandler) UpdateProduct(c *gin.Context) {
 	id := c.Param("id")
 	var product models.Product
 
@@ -280,7 +296,7 @@ func UpdateProduct(c *gin.Context) {
 		return
 	}
 
-	if err := Repo.UpdateProduct(id, &product); err != nil {
+	if err := h.Repo.UpdateProduct(id, &product); err != nil {
 		if err == primitive.ErrInvalidHex {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid Product ID format"})
 			return
@@ -292,21 +308,21 @@ func UpdateProduct(c *gin.Context) {
 	// Targeted Cache Invalidation
 	ctx, cancel := context.WithTimeout(context.Background(), 1*time.Second)
 	defer cancel()
-	_ = Cache.Delete(ctx, "product:id:"+id)
+	_ = h.Cache.Delete(ctx, "product:id:"+id)
 
-	updatedProduct, fetchErr := Repo.GetProductByID(id)
+	updatedProduct, fetchErr := h.Repo.GetProductByID(id)
 	if fetchErr == nil && updatedProduct != nil {
-		_ = Producer.PublishProductEvent(domain.ProductUpdated, updatedProduct)
+		_ = h.Producer.PublishProductEvent(domain.ProductUpdated, updatedProduct)
 	}
 
 	c.JSON(http.StatusOK, gin.H{"message": "Product updated successfully"})
 }
 
 // DELETE /api/products/:id
-func DeleteProduct(c *gin.Context) {
+func (h *ProductHandler) DeleteProduct(c *gin.Context) {
 	id := c.Param("id")
 
-	productToDelete, fetchErr := Repo.GetProductByID(id)
+	productToDelete, fetchErr := h.Repo.GetProductByID(id)
 	if fetchErr != nil {
 		if fetchErr == primitive.ErrInvalidHex {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid Product ID format"})
@@ -316,7 +332,7 @@ func DeleteProduct(c *gin.Context) {
 		return
 	}
 
-	if err := Repo.DeleteProduct(id); err != nil {
+	if err := h.Repo.DeleteProduct(id); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete product"})
 		return
 	}
@@ -324,10 +340,10 @@ func DeleteProduct(c *gin.Context) {
 	// Targeted Cache Invalidation
 	ctx, cancel := context.WithTimeout(context.Background(), 1*time.Second)
 	defer cancel()
-	_ = Cache.Delete(ctx, "product:id:"+id)
+	_ = h.Cache.Delete(ctx, "product:id:"+id)
 
 	if productToDelete != nil {
-		_ = Producer.PublishProductEvent(domain.ProductDeleted, productToDelete)
+		_ = h.Producer.PublishProductEvent(domain.ProductDeleted, productToDelete)
 	}
 
 	c.JSON(http.StatusOK, gin.H{"message": "Product deleted successfully"})
