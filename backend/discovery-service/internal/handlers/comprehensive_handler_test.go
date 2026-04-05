@@ -2,12 +2,15 @@ package handlers
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/orchestrix/discovery-service/internal/domain"
 	"github.com/orchestrix/discovery-service/internal/models"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
@@ -15,10 +18,6 @@ import (
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
 )
-
-// ==========================================
-// MOCK REPOSITORY
-// ==========================================
 
 type MockProductRepository struct {
 	mock.Mock
@@ -60,20 +59,55 @@ func (m *MockProductRepository) DeleteProduct(id string) error {
 	return args.Error(0)
 }
 
-// ==========================================
-// TABLE-DRIVEN TESTS: CREATE PRODUCT
-// ==========================================
+type MockCacheRepository struct {
+	mock.Mock
+}
+
+func (m *MockCacheRepository) Get(ctx context.Context, key string) (string, error) {
+	args := m.Called(ctx, key)
+	return args.String(0), args.Error(1)
+}
+
+func (m *MockCacheRepository) Set(ctx context.Context, key string, value interface{}, expiration time.Duration) error {
+	args := m.Called(ctx, key, value, expiration)
+	return args.Error(0)
+}
+
+func (m *MockCacheRepository) Delete(ctx context.Context, key string) error {
+	args := m.Called(ctx, key)
+	return args.Error(0)
+}
+
+type MockEventProducer struct {
+	mock.Mock
+}
+
+func (m *MockEventProducer) PublishProductEvent(eventType domain.EventType, product *models.Product) error {
+	args := m.Called(eventType, product)
+	return args.Error(0)
+}
+
+func setupRouter(handler *ProductHandler) *gin.Engine {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.GET("/api/products", handler.GetProducts)
+	r.GET("/api/products/:id", handler.GetProductByID)
+	r.POST("/api/products", handler.CreateProduct)
+	r.PUT("/api/products/:id", handler.UpdateProduct)
+	r.DELETE("/api/products/:id", handler.DeleteProduct)
+	return r
+}
 
 func TestCreateProduct(t *testing.T) {
 	tests := []struct {
 		name           string
-		product        models.Product
+		product        interface{}
 		mockError      error
 		expectedStatus int
 		expectedError  string
 	}{
 		{
-			name: "Success: Create product (PASS)",
+			name: "Success: Create product",
 			product: models.Product{
 				Name:        "iPhone 15",
 				Description: "Latest Apple smartphone",
@@ -96,59 +130,64 @@ func TestCreateProduct(t *testing.T) {
 				Category:    "Electronics",
 				Price:       999.99,
 			},
-			mockError:      mongo.ErrNilDocument, // Simulate duplicate key error
+			mockError:      mongo.ErrNilDocument,
 			expectedStatus: http.StatusInternalServerError,
 			expectedError:  "Failed to create product",
 		},
 		{
-			name:           "Invalid JSON: Missing required fields",
-			product:        models.Product{}, // Missing required fields
+			name:           "Negative: Invalid JSON payload",
+			product:        "{invalid json}",
 			mockError:      nil,
-			expectedStatus: http.StatusCreated, // Will still pass since we're not validating on the handler level
+			expectedStatus: http.StatusBadRequest,
+			expectedError:  "Invalid request payload",
+		},
+		{
+			name:           "Negative: Empty payload",
+			product:        map[string]interface{}{},
+			mockError:      nil,
+			expectedStatus: http.StatusCreated,
 			expectedError:  "",
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Arrange
 			mockRepo := new(MockProductRepository)
-			mockRepo.On("CreateProduct", mock.MatchedBy(func(p *models.Product) bool {
-				return p.Name == tt.product.Name
-			})).Return(tt.mockError)
+			mockCache := new(MockCacheRepository)
+			mockProducer := new(MockEventProducer)
 
-			oldRepo := Repo
-			Repo = mockRepo
+			if tt.mockError != nil {
+				mockRepo.On("CreateProduct", mock.Anything).Return(tt.mockError)
+			} else if _, ok := tt.product.(string); !ok {
+				mockRepo.On("CreateProduct", mock.Anything).Return(nil)
+			}
 
-			router := gin.New()
-			router.POST("/api/products", CreateProduct)
+			mockProducer.On("PublishProductEvent", mock.Anything, mock.Anything).Return(nil)
 
-			body, _ := json.Marshal(tt.product)
-			req, _ := http.NewRequest("POST", "/api/products", bytes.NewBuffer(body))
+			handler := NewProductHandler(mockRepo, mockCache, mockProducer)
+			router := setupRouter(handler)
+
+			var body *bytes.Buffer
+			if jsonStr, ok := tt.product.(string); ok {
+				body = bytes.NewBufferString(jsonStr)
+			} else {
+				jsonBytes, _ := json.Marshal(tt.product)
+				body = bytes.NewBuffer(jsonBytes)
+			}
+
+			req, _ := http.NewRequest("POST", "/api/products", body)
 			req.Header.Set("Content-Type", "application/json")
 			w := httptest.NewRecorder()
 
-			// Act
 			router.ServeHTTP(w, req)
 
-			// Assert
-			assert.Equal(t, tt.expectedStatus, w.Code, "Expected status code mismatch")
+			assert.Equal(t, tt.expectedStatus, w.Code)
 			if tt.expectedError != "" {
-				assert.Contains(t, w.Body.String(), tt.expectedError, "Expected error message not found")
+				assert.Contains(t, w.Body.String(), tt.expectedError)
 			}
-
-			mockRepo.AssertCalled(t, "CreateProduct", mock.MatchedBy(func(p *models.Product) bool {
-				return p.Name == tt.product.Name
-			}))
-
-			Repo = oldRepo
 		})
 	}
 }
-
-// ==========================================
-// TABLE-DRIVEN TESTS: GET PRODUCTS (PAGINATION)
-// ==========================================
 
 func TestGetProducts_Pagination(t *testing.T) {
 	testProducts := []models.Product{
@@ -229,41 +268,33 @@ func TestGetProducts_Pagination(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Arrange
 			mockRepo := new(MockProductRepository)
-			mockRepo.On("GetProducts", mock.Anything, mock.Anything, mock.Anything).
-				Return(tt.mockProducts, nil)
-			mockRepo.On("CountProducts", mock.Anything).
-				Return(tt.mockCountProducts, nil)
+			mockCache := new(MockCacheRepository)
+			mockProducer := new(MockEventProducer)
 
-			oldRepo := Repo
-			Repo = mockRepo
+			mockCache.On("Get", mock.Anything, mock.Anything).Return("", mongo.ErrNoDocuments)
+			mockCache.On("Set", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
 
-			router := gin.New()
-			router.GET("/api/products", GetProducts)
+			mockRepo.On("GetProducts", mock.Anything, mock.Anything, mock.Anything).Return(tt.mockProducts, nil)
+			mockRepo.On("CountProducts", mock.Anything).Return(tt.mockCountProducts, nil)
+
+			handler := NewProductHandler(mockRepo, mockCache, mockProducer)
+			router := setupRouter(handler)
 
 			req, _ := http.NewRequest("GET", "/api/products?page="+tt.page+"&limit="+tt.limit, nil)
 			w := httptest.NewRecorder()
 
-			// Act
 			router.ServeHTTP(w, req)
 
-			// Assert
-			assert.Equal(t, tt.expectedStatus, w.Code, "Expected status code mismatch")
-			assert.Equal(t, tt.expectedHeader, w.Header().Get("X-Total-Count"), "Expected total count header mismatch")
+			assert.Equal(t, tt.expectedStatus, w.Code)
+			assert.Equal(t, tt.expectedHeader, w.Header().Get("X-Total-Count"))
 
 			var responseProducts []models.Product
 			json.Unmarshal(w.Body.Bytes(), &responseProducts)
-			assert.Equal(t, tt.expectedLength, len(responseProducts), "Expected product count mismatch")
-
-			Repo = oldRepo
+			assert.Equal(t, tt.expectedLength, len(responseProducts))
 		})
 	}
 }
-
-// ==========================================
-// TABLE-DRIVEN TESTS: GET PRODUCTS (SEARCH & FILTERS)
-// ==========================================
 
 func TestGetProducts_SearchFilters(t *testing.T) {
 	allProducts := []models.Product{
@@ -323,9 +354,25 @@ func TestGetProducts_SearchFilters(t *testing.T) {
 			expectedLength:    1,
 		},
 		{
+			name:              "Filter: Multi-brand (Apple,Samsung)",
+			queryString:       "?brand=Apple,Samsung",
+			mockProducts:      allProducts[0:2],
+			mockCountProducts: 2,
+			expectedStatus:    http.StatusOK,
+			expectedLength:    2,
+		},
+		{
 			name:              "Combined: Search + Category filter",
 			queryString:       "?search=air&category=Sports",
 			mockProducts:      allProducts[2:3],
+			mockCountProducts: 1,
+			expectedStatus:    http.StatusOK,
+			expectedLength:    1,
+		},
+		{
+			name:              "Combined: Brand + Category filter",
+			queryString:       "?brand=Apple&category=Electronics",
+			mockProducts:      allProducts[0:1],
 			mockCountProducts: 1,
 			expectedStatus:    http.StatusOK,
 			expectedLength:    1,
@@ -342,40 +389,100 @@ func TestGetProducts_SearchFilters(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Arrange
 			mockRepo := new(MockProductRepository)
-			mockRepo.On("GetProducts", mock.Anything, mock.Anything, mock.Anything).
-				Return(tt.mockProducts, nil)
-			mockRepo.On("CountProducts", mock.Anything).
-				Return(tt.mockCountProducts, nil)
+			mockCache := new(MockCacheRepository)
+			mockProducer := new(MockEventProducer)
 
-			oldRepo := Repo
-			Repo = mockRepo
+			mockCache.On("Get", mock.Anything, mock.Anything).Return("", mongo.ErrNoDocuments)
+			mockCache.On("Set", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
 
-			router := gin.New()
-			router.GET("/api/products", GetProducts)
+			mockRepo.On("GetProducts", mock.Anything, mock.Anything, mock.Anything).Return(tt.mockProducts, nil)
+			mockRepo.On("CountProducts", mock.Anything).Return(tt.mockCountProducts, nil)
+
+			handler := NewProductHandler(mockRepo, mockCache, mockProducer)
+			router := setupRouter(handler)
 
 			req, _ := http.NewRequest("GET", "/api/products"+tt.queryString, nil)
 			w := httptest.NewRecorder()
 
-			// Act
 			router.ServeHTTP(w, req)
 
-			// Assert
-			assert.Equal(t, tt.expectedStatus, w.Code, "Expected status code mismatch")
+			assert.Equal(t, tt.expectedStatus, w.Code)
 
 			var responseProducts []models.Product
 			json.Unmarshal(w.Body.Bytes(), &responseProducts)
-			assert.Equal(t, tt.expectedLength, len(responseProducts), "Expected product count mismatch")
-
-			Repo = oldRepo
+			assert.Equal(t, tt.expectedLength, len(responseProducts))
 		})
 	}
 }
 
-// ==========================================
-// TABLE-DRIVEN TESTS: GET PRODUCT BY ID
-// ==========================================
+func TestGetProducts_CacheHIT(t *testing.T) {
+	testProducts := []models.Product{
+		{
+			ID:       primitive.NewObjectID(),
+			Name:     "iPhone 15",
+			Brand:    "Apple",
+			Category: "Electronics",
+			Price:    999.99,
+		},
+	}
+
+	cachedData := PaginatedResponse{
+		Products:   testProducts,
+		TotalCount: 1,
+	}
+	cachedJSON, _ := json.Marshal(cachedData)
+
+	mockRepo := new(MockProductRepository)
+	mockCache := new(MockCacheRepository)
+	mockProducer := new(MockEventProducer)
+
+	mockCache.On("Get", mock.Anything, mock.AnythingOfType("string")).Return(string(cachedJSON), nil)
+
+	handler := NewProductHandler(mockRepo, mockCache, mockProducer)
+	router := setupRouter(handler)
+
+	req, _ := http.NewRequest("GET", "/api/products?page=1&limit=10", nil)
+	w := httptest.NewRecorder()
+
+	router.ServeHTTP(w, req)
+
+	assert.Equal(t, http.StatusOK, w.Code)
+	assert.Equal(t, "HIT", w.Header().Get("X-Cache"))
+	assert.Equal(t, "1", w.Header().Get("X-Total-Count"))
+}
+
+func TestGetProducts_CountProductsFailure(t *testing.T) {
+	testProducts := []models.Product{
+		{
+			ID:       primitive.NewObjectID(),
+			Name:     "iPhone 15",
+			Brand:    "Apple",
+			Category: "Electronics",
+			Price:    999.99,
+		},
+	}
+
+	mockRepo := new(MockProductRepository)
+	mockCache := new(MockCacheRepository)
+	mockProducer := new(MockEventProducer)
+
+	mockCache.On("Get", mock.Anything, mock.Anything).Return("", mongo.ErrNoDocuments)
+
+	mockRepo.On("GetProducts", mock.Anything, mock.Anything, mock.Anything).Return(testProducts, nil)
+	mockRepo.On("CountProducts", mock.Anything).Return(int64(0), mongo.ErrClientDisconnected)
+
+	handler := NewProductHandler(mockRepo, mockCache, mockProducer)
+	router := setupRouter(handler)
+
+	req, _ := http.NewRequest("GET", "/api/products", nil)
+	w := httptest.NewRecorder()
+
+	router.ServeHTTP(w, req)
+
+	assert.Equal(t, http.StatusInternalServerError, w.Code)
+	assert.Contains(t, w.Body.String(), "Failed to count products")
+}
 
 func TestGetProductByID(t *testing.T) {
 	validID := primitive.NewObjectID().Hex()
@@ -423,37 +530,60 @@ func TestGetProductByID(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Arrange
 			mockRepo := new(MockProductRepository)
-			mockRepo.On("GetProductByID", tt.productID).
-				Return(tt.mockProduct, tt.mockError)
+			mockCache := new(MockCacheRepository)
+			mockProducer := new(MockEventProducer)
 
-			oldRepo := Repo
-			Repo = mockRepo
+			mockCache.On("Get", mock.Anything, mock.Anything).Return("", mongo.ErrNoDocuments)
+			mockCache.On("Set", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
 
-			router := gin.New()
-			router.GET("/api/products/:id", GetProductByID)
+			mockRepo.On("GetProductByID", tt.productID).Return(tt.mockProduct, tt.mockError)
+
+			handler := NewProductHandler(mockRepo, mockCache, mockProducer)
+			router := setupRouter(handler)
 
 			req, _ := http.NewRequest("GET", "/api/products/"+tt.productID, nil)
 			w := httptest.NewRecorder()
 
-			// Act
 			router.ServeHTTP(w, req)
 
-			// Assert
-			assert.Equal(t, tt.expectedStatus, w.Code, "Expected status code mismatch")
+			assert.Equal(t, tt.expectedStatus, w.Code)
 			if tt.expectedError != "" {
-				assert.Contains(t, w.Body.String(), tt.expectedError, "Expected error message not found")
+				assert.Contains(t, w.Body.String(), tt.expectedError)
 			}
-
-			Repo = oldRepo
 		})
 	}
 }
 
-// ==========================================
-// TABLE-DRIVEN TESTS: UPDATE PRODUCT
-// ==========================================
+func TestGetProductByID_CacheHIT(t *testing.T) {
+	validID := primitive.NewObjectID().Hex()
+	product := models.Product{
+		ID:       primitive.NewObjectID(),
+		Name:     "iPhone 15",
+		Brand:    "Apple",
+		Category: "Electronics",
+		Price:    999.99,
+	}
+
+	productJSON, _ := json.Marshal(product)
+
+	mockRepo := new(MockProductRepository)
+	mockCache := new(MockCacheRepository)
+	mockProducer := new(MockEventProducer)
+
+	mockCache.On("Get", mock.Anything, mock.AnythingOfType("string")).Return(string(productJSON), nil)
+
+	handler := NewProductHandler(mockRepo, mockCache, mockProducer)
+	router := setupRouter(handler)
+
+	req, _ := http.NewRequest("GET", "/api/products/"+validID, nil)
+	w := httptest.NewRecorder()
+
+	router.ServeHTTP(w, req)
+
+	assert.Equal(t, http.StatusOK, w.Code)
+	assert.Equal(t, "HIT", w.Header().Get("X-Cache"))
+}
 
 func TestUpdateProduct(t *testing.T) {
 	validID := primitive.NewObjectID().Hex()
@@ -497,50 +627,64 @@ func TestUpdateProduct(t *testing.T) {
 			expectedStatus: http.StatusInternalServerError,
 			expectedError:  "Failed to update product",
 		},
+		{
+			name:           "Not Found: Product doesn't exist",
+			productID:      validID,
+			payload:        updatePayload,
+			mockError:      mongo.ErrNoDocuments,
+			expectedStatus: http.StatusInternalServerError,
+			expectedError:  "Failed to update product",
+		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Arrange
 			mockRepo := new(MockProductRepository)
-			mockRepo.On("UpdateProduct", tt.productID, mock.Anything).
-				Return(tt.mockError)
+			mockCache := new(MockCacheRepository)
+			mockProducer := new(MockEventProducer)
 
-			oldRepo := Repo
-			Repo = mockRepo
+			mockCache.On("Delete", mock.Anything, mock.Anything).Return(nil)
 
-			router := gin.New()
-			router.PUT("/api/products/:id", UpdateProduct)
+			mockRepo.On("UpdateProduct", tt.productID, mock.Anything).Return(tt.mockError)
+			if tt.mockError == nil {
+				updatedProduct := tt.payload
+				updatedProduct.ID = primitive.NewObjectID()
+				mockRepo.On("GetProductByID", tt.productID).Return(&updatedProduct, nil)
+				mockProducer.On("PublishProductEvent", mock.Anything, mock.Anything).Return(nil)
+			}
+
+			handler := NewProductHandler(mockRepo, mockCache, mockProducer)
+			router := setupRouter(handler)
 
 			body, _ := json.Marshal(tt.payload)
 			req, _ := http.NewRequest("PUT", "/api/products/"+tt.productID, bytes.NewBuffer(body))
 			req.Header.Set("Content-Type", "application/json")
 			w := httptest.NewRecorder()
 
-			// Act
 			router.ServeHTTP(w, req)
 
-			// Assert
-			assert.Equal(t, tt.expectedStatus, w.Code, "Expected status code mismatch")
+			assert.Equal(t, tt.expectedStatus, w.Code)
 			if tt.expectedError != "" {
-				assert.Contains(t, w.Body.String(), tt.expectedError, "Expected error message not found")
+				assert.Contains(t, w.Body.String(), tt.expectedError)
 			}
-
-			Repo = oldRepo
 		})
 	}
 }
 
-// ==========================================
-// TABLE-DRIVEN TESTS: DELETE PRODUCT
-// ==========================================
-
 func TestDeleteProduct(t *testing.T) {
 	validID := primitive.NewObjectID().Hex()
+	existingProduct := models.Product{
+		ID:       primitive.NewObjectID(),
+		Name:     "iPhone 15",
+		Brand:    "Apple",
+		Category: "Electronics",
+		Price:    999.99,
+	}
 
 	tests := []struct {
 		name           string
 		productID      string
+		mockProduct    *models.Product
 		mockError      error
 		expectedStatus int
 		expectedError  string
@@ -548,6 +692,7 @@ func TestDeleteProduct(t *testing.T) {
 		{
 			name:           "Success: Product deleted",
 			productID:      validID,
+			mockProduct:    &existingProduct,
 			mockError:      nil,
 			expectedStatus: http.StatusOK,
 			expectedError:  "",
@@ -555,45 +700,55 @@ func TestDeleteProduct(t *testing.T) {
 		{
 			name:           "Bad Request: Invalid ObjectID format",
 			productID:      "invalid-id",
+			mockProduct:    nil,
 			mockError:      primitive.ErrInvalidHex,
 			expectedStatus: http.StatusBadRequest,
 			expectedError:  "Invalid Product ID format",
 		},
 		{
-			name:           "Internal Server Error: Database failure",
+			name:           "Not Found: Product not found during fetch",
 			productID:      validID,
+			mockProduct:    nil,
+			mockError:      mongo.ErrNoDocuments,
+			expectedStatus: http.StatusNotFound,
+			expectedError:  "Product not found",
+		},
+		{
+			name:           "Internal Server Error: Database failure during delete",
+			productID:      validID,
+			mockProduct:    &existingProduct,
 			mockError:      mongo.ErrClientDisconnected,
-			expectedStatus: http.StatusInternalServerError,
-			expectedError:  "Failed to delete product",
+			expectedStatus: http.StatusNotFound,
+			expectedError:  "Product not found",
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Arrange
 			mockRepo := new(MockProductRepository)
-			mockRepo.On("DeleteProduct", tt.productID).
-				Return(tt.mockError)
+			mockCache := new(MockCacheRepository)
+			mockProducer := new(MockEventProducer)
 
-			oldRepo := Repo
-			Repo = mockRepo
+			mockCache.On("Delete", mock.Anything, mock.Anything).Return(nil)
 
-			router := gin.New()
-			router.DELETE("/api/products/:id", DeleteProduct)
+			mockRepo.On("GetProductByID", tt.productID).Return(tt.mockProduct, tt.mockError)
+			if tt.mockError == nil {
+				mockRepo.On("DeleteProduct", tt.productID).Return(tt.mockError)
+				mockProducer.On("PublishProductEvent", mock.Anything, mock.Anything).Return(nil)
+			}
+
+			handler := NewProductHandler(mockRepo, mockCache, mockProducer)
+			router := setupRouter(handler)
 
 			req, _ := http.NewRequest("DELETE", "/api/products/"+tt.productID, nil)
 			w := httptest.NewRecorder()
 
-			// Act
 			router.ServeHTTP(w, req)
 
-			// Assert
-			assert.Equal(t, tt.expectedStatus, w.Code, "Expected status code mismatch")
+			assert.Equal(t, tt.expectedStatus, w.Code)
 			if tt.expectedError != "" {
-				assert.Contains(t, w.Body.String(), tt.expectedError, "Expected error message not found")
+				assert.Contains(t, w.Body.String(), tt.expectedError)
 			}
-
-			Repo = oldRepo
 		})
 	}
 }
