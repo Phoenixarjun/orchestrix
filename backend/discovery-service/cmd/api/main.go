@@ -14,6 +14,7 @@ import (
 	"github.com/orchestrix/discovery-service/internal/handlers"
 	"github.com/orchestrix/discovery-service/internal/messaging"
 	"github.com/orchestrix/discovery-service/pkg/db"
+	ginprometheus "github.com/zsais/go-gin-prometheus"
 )
 
 func main() {
@@ -25,7 +26,7 @@ func main() {
 	// 2. Get the port, default to 9002 if missing
 	port := os.Getenv("PORT")
 	if port == "" {
-		port = "9002"
+		port = "9011"
 	}
 
 	// 3. Connect to Databases (MongoDB & Valkey)
@@ -37,15 +38,18 @@ func main() {
 	if kafkaBroker == "" {
 		kafkaBroker = "localhost:9092" // Default for local docker-compose
 	}
-	
+
 	kafkaProducer := messaging.NewKafkaProducer(kafkaBroker, "product-events")
-	
+
 	// Inject the producer and cache client into our handlers
 	handlers.Producer = kafkaProducer
 	handlers.InitCache() // Initializes the Redis interface
 
 	// 5. Setup Gin Router
 	router := gin.Default()
+
+	p := ginprometheus.NewPrometheus("discovery-service")
+	p.Use(router)
 
 	router.GET("/health", func(c *gin.Context) {
 		c.JSON(200, gin.H{"status": "Discovery Service is alive"})
@@ -90,7 +94,7 @@ func main() {
 	// Create a deadline to wait for active requests to finish
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	
+
 	if err := srv.Shutdown(ctx); err != nil {
 		log.Fatalf("Server forced to shutdown: %v", err)
 	}

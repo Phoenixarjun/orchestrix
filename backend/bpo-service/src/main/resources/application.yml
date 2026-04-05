@@ -53,3 +53,15 @@ bpo:
     threshold-minutes: 20
   redis:
     online-agents-key: bpo:online_agents
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, prometheus, info
+  endpoint:
+    health:
+      show-details: always
+  metrics:
+    tags:
+      application: ${spring.application.name}
