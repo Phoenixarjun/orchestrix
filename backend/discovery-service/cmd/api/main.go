@@ -41,9 +41,17 @@ func main() {
 
 	kafkaProducer := messaging.NewKafkaProducer(kafkaBroker, "product-events")
 
-	// Inject the producer and cache client into our handlers
-	handlers.Producer = kafkaProducer
-	handlers.InitCache() // Initializes the Redis interface
+	// Initialize Redis cache interface
+	var cache handlers.CacheRepository
+	if db.RedisClient != nil {
+		cache = &handlers.RedisCache{Client: db.RedisClient}
+	} else {
+		cache = handlers.NewNoOpCache()
+	}
+
+	// Create the ProductHandler with DI
+	coll := db.GetCollection("products")
+	productHandler := handlers.NewProductHandler(handlers.NewMongoRepo(coll), cache, kafkaProducer)
 
 	// 5. Setup Gin Router
 	router := gin.Default()
@@ -58,16 +66,16 @@ func main() {
 	api := router.Group("/api/products")
 	{
 		// PUBLIC ROUTES (Customers browsing)
-		api.GET("", handlers.GetProducts)
-		api.GET("/:id", handlers.GetProductByID)
+		api.GET("", productHandler.GetProducts)
+		api.GET("/:id", productHandler.GetProductByID)
 
 		// PROTECTED ROUTES (Admin & BPO Operations)
 		adminOnly := api.Group("")
 		adminOnly.Use(handlers.RequireRole("ADMIN"))
 		{
-			adminOnly.POST("", handlers.CreateProduct)
-			adminOnly.PUT("/:id", handlers.UpdateProduct)
-			adminOnly.DELETE("/:id", handlers.DeleteProduct)
+			adminOnly.POST("", productHandler.CreateProduct)
+			adminOnly.PUT("/:id", productHandler.UpdateProduct)
+			adminOnly.DELETE("/:id", productHandler.DeleteProduct)
 		}
 	}
 
