@@ -44,6 +44,7 @@ public class SagaInstance {
 
     @Version
     @Builder.Default
+    @Column(nullable = false, columnDefinition = "bigint default 0")
     private Long version = 0L; // Optimistic locking guard
 
     @PrePersist

@@ -15,11 +15,13 @@ import (
 	"github.com/orchestrix/engagement-service/internal/domain"
 	"github.com/orchestrix/engagement-service/internal/interaction"
 	"github.com/orchestrix/engagement-service/internal/middleware"
+	ginprometheus "github.com/zsais/go-gin-prometheus"
 )
 
 type Server struct {
-	engine *gin.Engine
-	cfg    *config.Config
+	engine     *gin.Engine
+	cfg        *config.Config
+	commentSvc domain.CommentService
 }
 
 // NewServer wires up the HTTP routes and injects the services
@@ -30,6 +32,9 @@ func NewServer(
 ) *Server {
 	gin.SetMode(cfg.GinMode)
 	engine := gin.Default()
+
+	p := ginprometheus.NewPrometheus("engagement-service")
+	p.Use(engine)
 
 	// API Gateway routes requests to this prefix
 	v1 := engine.Group("/api/v1/engagement")
@@ -50,8 +55,9 @@ func NewServer(
 	})
 
 	return &Server{
-		engine: engine,
-		cfg:    cfg,
+		engine:     engine,
+		cfg:        cfg,
+		commentSvc: commentSvc,
 	}
 }
 
@@ -85,6 +91,10 @@ func (s *Server) Run() {
 
 	if err := srv.Shutdown(ctx); err != nil {
 		log.Fatalf("Server forced to shutdown: %v", err)
+	}
+
+	if err := s.commentSvc.Shutdown(ctx); err != nil {
+		log.Printf("CommentService shutdown with warning: %v", err)
 	}
 
 	log.Println("✅ Server exiting gracefully")

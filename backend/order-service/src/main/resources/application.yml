@@ -39,3 +39,15 @@ spring:
       properties:
         spring.json.trusted.packages: "com.orchestrix.*"
         spring.json.value.default.type: com.orchestrix.order_service.infrastructure.messaging.dto.ProductEvent
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, prometheus, info
+  endpoint:
+    health:
+      show-details: always
+  metrics:
+    tags:
+      application: ${spring.application.name}
