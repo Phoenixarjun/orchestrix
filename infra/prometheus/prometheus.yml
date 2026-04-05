@@ -9,6 +9,41 @@ scrape_configs:
   - job_name: 'order-service'
     metrics_path: '/actuator/prometheus'
     static_configs:
-      # Use host.docker.internal if running services locally outside Docker
-      # Or use the container name if running inside Docker
       - targets: ['host.docker.internal:9003']
+
+  - job_name: 'user-service'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['host.docker.internal:8083']
+
+  - job_name: 'inventory-service'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['host.docker.internal:9005']
+
+  - job_name: 'saga-orchestrator'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['host.docker.internal:9004']
+
+  - job_name: 'bpo-service'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['host.docker.internal:9007']
+
+  - job_name: 'discovery-service'
+    static_configs:
+      - targets: ['host.docker.internal:9011']
+
+
+  - job_name: 'engagement-service'
+    static_configs:
+      - targets: ['host.docker.internal:9009']
+
+  - job_name: 'analytics-service'
+    static_configs:
+      - targets: ['host.docker.internal:9010']
+
+  - job_name: 'ai-service'
+    static_configs:
+      - targets: ['host.docker.internal:9008']

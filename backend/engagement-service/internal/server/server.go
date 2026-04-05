@@ -15,6 +15,7 @@ import (
 	"github.com/orchestrix/engagement-service/internal/domain"
 	"github.com/orchestrix/engagement-service/internal/interaction"
 	"github.com/orchestrix/engagement-service/internal/middleware"
+	ginprometheus "github.com/zsais/go-gin-prometheus"
 )
 
 type Server struct {
@@ -31,6 +32,9 @@ func NewServer(
 ) *Server {
 	gin.SetMode(cfg.GinMode)
 	engine := gin.Default()
+
+	p := ginprometheus.NewPrometheus("engagement-service")
+	p.Use(engine)
 
 	// API Gateway routes requests to this prefix
 	v1 := engine.Group("/api/v1/engagement")
