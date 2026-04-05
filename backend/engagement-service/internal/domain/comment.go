@@ -87,4 +87,5 @@ type CommentService interface {
 	DeleteComment(ctx context.Context, commentID uuid.UUID, requesterID, requesterRole string) error
 	UpvoteComment(ctx context.Context, commentID uuid.UUID, userID string) error
 	ReportComment(ctx context.Context, commentID uuid.UUID, userID, message string) error
+	Shutdown(ctx context.Context) error
 }
