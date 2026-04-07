@@ -16,6 +16,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.math.BigDecimal;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -135,6 +136,68 @@ class OrderControllerTest {
                             .header("X-Idempotency-Key", IDEMPOTENCY_KEY))
                     .andExpect(status().isCreated())
                     .andExpect(jsonPath("$.id").value("order-uuid-002"));
+        }
+
+        @Test
+        @DisplayName("should return 201 when body is empty object {}")
+        void shouldReturn201WhenBodyIsEmptyObject() throws Exception {
+            Order order = Order.builder()
+                    .id("order-uuid-003")
+                    .customerId(USER_ID)
+                    .idempotencyKey(IDEMPOTENCY_KEY)
+                    .totalAmount(new BigDecimal("25.00"))
+                    .status(OrderStatus.CREATED)
+                    .build();
+
+            when(orderService.checkout(eq(USER_ID), eq(IDEMPOTENCY_KEY), eq(null)))
+                    .thenReturn(order);
+
+            mockMvc.perform(post(CHECKOUT_URL)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .header("X-User-Id", USER_ID)
+                            .header("X-Idempotency-Key", IDEMPOTENCY_KEY)
+                            .content("{}"))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.id").value("order-uuid-003"));
+        }
+
+        @Test
+        @DisplayName("should return 500 when service throws exception")
+        void shouldReturn500WhenServiceThrows() throws Exception {
+            when(orderService.checkout(eq(USER_ID), eq(IDEMPOTENCY_KEY), any()))
+                    .thenThrow(new org.springframework.web.server.ResponseStatusException(
+                            org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR, "Database error"));
+
+            mockMvc.perform(post(CHECKOUT_URL)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .header("X-User-Id", USER_ID)
+                            .header("X-Idempotency-Key", IDEMPOTENCY_KEY)
+                            .content("{\"addressId\":\"addr-456\"}"))
+                    .andExpect(status().is5xxServerError());
+        }
+
+        @Test
+        @DisplayName("should return 401 when X-User-Id header is missing and X-Idempotency-Key is present")
+        void shouldReturn401WhenUserIdMissingWithIdempotencyKeyPresent() throws Exception {
+            mockMvc.perform(post(CHECKOUT_URL)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .header("X-Idempotency-Key", IDEMPOTENCY_KEY))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.detail").exists());
+        }
+
+        @Test
+        @DisplayName("should return 500 when service throws DataIntegrityViolationException")
+        void shouldReturn500WhenDataIntegrityViolation() throws Exception {
+            when(orderService.checkout(eq(USER_ID), eq(IDEMPOTENCY_KEY), any()))
+                    .thenThrow(new org.springframework.dao.DataIntegrityViolationException("Duplicate key"));
+
+            mockMvc.perform(post(CHECKOUT_URL)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .header("X-User-Id", USER_ID)
+                            .header("X-Idempotency-Key", IDEMPOTENCY_KEY)
+                            .content("{\"addressId\":\"addr-456\"}"))
+                    .andExpect(status().is5xxServerError());
         }
     }
 }

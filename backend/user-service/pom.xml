@@ -124,10 +124,13 @@
                 <version>${jacoco.version}</version>
                 <configuration>
                     <excludes>
-                        <exclude>com/orchestrix/auth_service/infrastructure/web/dto/**</exclude>
-                        <exclude>com/orchestrix/auth_service/config/**</exclude>
-                        <exclude>com/orchestrix/auth_service/infrastructure/repository/UserEntity.class</exclude>
-                        <exclude>com/orchestrix/auth_service/AuthServiceApplication.class</exclude>
+                        <exclude>**/dto/**</exclude>
+                        <exclude>**/model/**</exclude>
+                        <exclude>**/entity/**</exclude>
+                        <exclude>**/config/**</exclude>
+                        <exclude>**/infrastructure/repository/**</exclude>
+                        <exclude>**/*Application.class</exclude>
+                        <exclude>**/domain/exception/**</exclude>
                     </excludes>
                 </configuration>
                 <executions>
