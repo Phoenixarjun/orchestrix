@@ -228,5 +228,70 @@ class CartControllerTest {
                             .content("{\"items\":[{\"productId\":\"prod-001\",\"quantity\":2}]}"))
                     .andExpect(status().isBadRequest());
         }
+
+        @Test
+        @DisplayName("should return 200 when request body is empty JSON object (no validation on sync)")
+        void shouldReturn200WhenBodyIsEmptyObject() throws Exception {
+            mockMvc.perform(post(CART_URL)
+                            .header("X-User-Id", "user-123")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{}"))
+                    .andExpect(status().isOk());
+        }
+    }
+
+    @Nested
+    @DisplayName("POST /api/cart/items validation")
+    class AddItemValidation {
+
+        @Test
+        @DisplayName("should return 500 when productId is blank in request body")
+        void shouldReturn500WhenProductIdBlank() throws Exception {
+            mockMvc.perform(post(CART_URL + "/items")
+                            .header("X-User-Id", "user-123")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"productId\":\"\",\"quantity\":3}"))
+                    .andExpect(status().is5xxServerError());
+        }
+
+        @Test
+        @DisplayName("should return 500 when productId is null in request body")
+        void shouldReturn500WhenProductIdNull() throws Exception {
+            mockMvc.perform(post(CART_URL + "/items")
+                            .header("X-User-Id", "user-123")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"productId\":null,\"quantity\":3}"))
+                    .andExpect(status().is5xxServerError());
+        }
+
+        @Test
+        @DisplayName("should return 500 when quantity is zero")
+        void shouldReturn500WhenQuantityZero() throws Exception {
+            mockMvc.perform(post(CART_URL + "/items")
+                            .header("X-User-Id", "user-123")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"productId\":\"prod-001\",\"quantity\":0}"))
+                    .andExpect(status().is5xxServerError());
+        }
+
+        @Test
+        @DisplayName("should return 500 when quantity is negative")
+        void shouldReturn500WhenQuantityNegative() throws Exception {
+            mockMvc.perform(post(CART_URL + "/items")
+                            .header("X-User-Id", "user-123")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"productId\":\"prod-001\",\"quantity\":-5}"))
+                    .andExpect(status().is5xxServerError());
+        }
+
+        @Test
+        @DisplayName("should return 500 when request body is malformed JSON")
+        void shouldReturn500WhenMalformedJson() throws Exception {
+            mockMvc.perform(post(CART_URL + "/items")
+                            .header("X-User-Id", "user-123")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{invalid json}"))
+                    .andExpect(status().is5xxServerError());
+        }
     }
 }

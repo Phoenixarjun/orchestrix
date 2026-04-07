@@ -160,5 +160,75 @@ class ProductEventConsumerTest {
                     () -> productEventConsumer.consumeProductEvent(payload)
             );
         }
+
+        @Test
+        @DisplayName("should save product with null productId when productId is null")
+        void shouldSaveProductWithNullProductId() throws Exception {
+            String payload = """
+                {
+                    "productId": null,
+                    "eventType": "PRODUCT_CREATED",
+                    "name": "Test",
+                    "price": 10.00,
+                    "inStock": true
+                }
+                """;
+
+            productEventConsumer.consumeProductEvent(payload);
+
+            verify(repository).save(argThat(product ->
+                    product.getProductId() == null &&
+                    "Test".equals(product.getName())
+            ));
+        }
+
+        @Test
+        @DisplayName("should throw NullPointerException when eventType is null (switch on null)")
+        void shouldThrowNPEWhenEventTypeIsNull() {
+            String payload = """
+                {
+                    "productId": "prod-006",
+                    "eventType": null,
+                    "name": "Test",
+                    "price": 10.00,
+                    "inStock": true
+                }
+                """;
+
+            org.junit.jupiter.api.Assertions.assertThrows(
+                    NullPointerException.class,
+                    () -> productEventConsumer.consumeProductEvent(payload)
+            );
+        }
+
+        @Test
+        @DisplayName("should throw exception when price field has wrong type")
+        void shouldThrowExceptionOnWrongPriceType() {
+            String payload = """
+                {
+                    "productId": "prod-007",
+                    "eventType": "PRODUCT_CREATED",
+                    "name": "Test",
+                    "price": "not-a-number",
+                    "inStock": true
+                }
+                """;
+
+            org.junit.jupiter.api.Assertions.assertThrows(
+                    tools.jackson.databind.exc.MismatchedInputException.class,
+                    () -> productEventConsumer.consumeProductEvent(payload)
+            );
+        }
+
+        @Test
+        @DisplayName("should throw exception on empty JSON object")
+        void shouldThrowExceptionOnEmptyJsonObject() {
+            String payload = "{}";
+
+            org.junit.jupiter.api.Assertions.assertThrows(
+                    tools.jackson.databind.exc.MismatchedInputException.class,
+                    () -> productEventConsumer.consumeProductEvent(payload)
+            );
+        }
     }
 }

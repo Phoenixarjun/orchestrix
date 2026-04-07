@@ -3,8 +3,13 @@ import { render, screen, waitFor } from '@testing-library/react';
 import { ProductGrid } from '../components/ProductGrid';
 import { getProducts } from '../api/getProducts';
 
-// Mock the API fetcher
 jest.mock('../api/getProducts');
+jest.mock('@/components/toast/ToastProvider', () => ({
+  useToast: () => ({
+    showToast: jest.fn(),
+  }),
+  ToastProvider: ({ children }: { children: React.ReactNode }) => children,
+}));
 
 const mockGetProducts = getProducts as jest.MockedFunction<typeof getProducts>;
 
