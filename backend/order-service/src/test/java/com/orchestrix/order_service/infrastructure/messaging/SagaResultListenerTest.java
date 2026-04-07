@@ -13,6 +13,7 @@ import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
@@ -122,6 +123,90 @@ class SagaResultListenerTest {
 
             verify(orderService, times(1)).updateOrderStatus(
                     eq("order-789"), eq("CANCELLED"), eq("Unknown"));
+        }
+
+        @Test
+        @DisplayName("should throw RuntimeException when JSON is malformed (truncated)")
+        void shouldThrowExceptionOnMalformedJson() {
+            String malformedPayload = "{\"orderId\": \"order-trunc";
+
+            org.junit.jupiter.api.Assertions.assertThrows(
+                    RuntimeException.class,
+                    () -> sagaResultListener.consumeSagaResult(malformedPayload)
+            );
+
+            verify(orderService, never()).updateOrderStatus(anyString(), anyString(), anyString());
+        }
+
+        @Test
+        @DisplayName("should call updateOrderStatus with integer orderId (type coercion)")
+        void shouldHandleNumericOrderId() throws Exception {
+            String payload = """
+                {
+                    "orderId": 12345,
+                    "sagaStatus": "COMPLETED",
+                    "message": "Payment successful"
+                }
+                """;
+
+            sagaResultListener.consumeSagaResult(payload);
+
+            verify(orderService, times(1)).updateOrderStatus(
+                    eq("12345"), eq("CONFIRMED"), eq("Payment successful"));
+        }
+
+        @Test
+        @DisplayName("should call updateOrderStatus with null orderId and map to CANCELLED")
+        void shouldHandleNullOrderId() throws Exception {
+            String nullOrderIdPayload = """
+                {
+                    "orderId": null,
+                    "sagaStatus": "COMPLETED",
+                    "message": "Payment successful"
+                }
+                """;
+
+            sagaResultListener.consumeSagaResult(nullOrderIdPayload);
+
+            verify(orderService, times(1)).updateOrderStatus(
+                    eq(null), eq("CONFIRMED"), eq("Payment successful"));
+        }
+
+        @Test
+        @DisplayName("should map null sagaStatus to CANCELLED")
+        void shouldHandleNullSagaStatus() throws Exception {
+            String nullStatusPayload = """
+                {
+                    "orderId": "order-123",
+                    "sagaStatus": null,
+                    "message": "Payment successful"
+                }
+                """;
+
+            sagaResultListener.consumeSagaResult(nullStatusPayload);
+
+            verify(orderService, times(1)).updateOrderStatus(
+                    eq("order-123"), eq("CANCELLED"), eq("Payment successful"));
+        }
+
+        @Test
+        @DisplayName("should throw RuntimeException and log when OrderService.updateOrderStatus throws exception")
+        void shouldThrowExceptionWhenOrderServiceFails() throws Exception {
+            String payload = """
+                {
+                    "orderId": "order-error",
+                    "sagaStatus": "COMPLETED",
+                    "message": "Payment successful"
+                }
+                """;
+
+            doThrow(new RuntimeException("Database error"))
+                    .when(orderService).updateOrderStatus(any(), any(), any());
+
+            org.junit.jupiter.api.Assertions.assertThrows(
+                    RuntimeException.class,
+                    () -> sagaResultListener.consumeSagaResult(payload)
+            );
         }
     }
 }

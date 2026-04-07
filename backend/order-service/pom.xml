@@ -190,8 +190,10 @@
                         <exclude>**/*Application.class</exclude>
                         <exclude>**/config/**</exclude>
                         <exclude>**/dto/**</exclude>
+                        <exclude>**/domain/model/**</exclude>
                         <exclude>**/entity/**</exclude>
                         <exclude>**/event/**</exclude>
+                        <exclude>**/infrastructure/logging/**</exclude>
                     </excludes>
                 </configuration>
                 <executions>

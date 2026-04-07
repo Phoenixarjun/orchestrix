@@ -4,6 +4,8 @@ import com.orchestrix.auth_service.infrastructure.repository.UserEntity;
 import com.orchestrix.auth_service.infrastructure.repository.UserRepository;
 import com.orchestrix.auth_service.infrastructure.web.dto.AdminUserResponse;
 import com.orchestrix.auth_service.infrastructure.web.dto.PaginatedResponse;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -13,11 +15,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 import java.util.UUID;
 
-import lombok.extern.slf4j.Slf4j;
-
 @Service
-@Slf4j
 public class AdminUserServiceImpl implements AdminUserService {
+
+    private static final Logger log = LoggerFactory.getLogger(AdminUserServiceImpl.class);
 
     private final UserRepository userRepository;
 
