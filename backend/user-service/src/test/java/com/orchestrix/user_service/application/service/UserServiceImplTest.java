@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -507,5 +508,110 @@ class UserServiceImplTest {
         assertEquals(2, response.getAddresses().size());
         assertEquals("Springfield", response.getAddresses().get(0).getCity());
         assertEquals("Chicago", response.getAddresses().get(1).getCity());
+    }
+
+    // ==========================================
+    // BATCH FETCH TESTS
+    // ==========================================
+
+    @Test
+    @DisplayName("getUsersBatch - Returns list of users for valid authIds")
+    void testGetUsersBatch_Success() {
+        List<String> authIds = List.of("auth-1", "auth-2", "auth-3");
+        
+        User user1 = User.builder().id(UUID.randomUUID()).authId("auth-1").firstName("User").lastName("One").addresses(new ArrayList<>()).build();
+        User user2 = User.builder().id(UUID.randomUUID()).authId("auth-2").firstName("User").lastName("Two").addresses(new ArrayList<>()).build();
+        User user3 = User.builder().id(UUID.randomUUID()).authId("auth-3").firstName("User").lastName("Three").addresses(new ArrayList<>()).build();
+
+        when(userRepository.findAllByAuthIdIn(anyList())).thenReturn(List.of(user1, user2, user3));
+
+        List<UserProfileResponse> result = userService.getUsersBatch(authIds);
+
+        assertNotNull(result);
+        assertEquals(3, result.size());
+        verify(userRepository, times(1)).findAllByAuthIdIn(anyList());
+    }
+
+    @Test
+    @DisplayName("getUsersBatch - Returns empty list for empty input")
+    void testGetUsersBatch_EmptyList_ReturnsEmptyList() {
+        List<UserProfileResponse> result = userService.getUsersBatch(List.of());
+
+        assertNotNull(result);
+        assertTrue(result.isEmpty());
+        verify(userRepository, never()).findAllByAuthIdIn(anyList());
+    }
+
+    @Test
+    @DisplayName("getUsersBatch - Returns empty list for null input")
+    void testGetUsersBatch_NullList_ReturnsEmptyList() {
+        List<UserProfileResponse> result = userService.getUsersBatch(null);
+
+        assertNotNull(result);
+        assertTrue(result.isEmpty());
+        verify(userRepository, never()).findAllByAuthIdIn(anyList());
+    }
+
+    @Test
+    @DisplayName("getUsersBatch - Handles large batch with chunking")
+    void testGetUsersBatch_LargeBatch_ChunksCorrectly() {
+        List<String> largeBatch = new java.util.ArrayList<>();
+        for (int i = 0; i < 1200; i++) {
+            largeBatch.add("auth-" + i);
+        }
+
+        when(userRepository.findAllByAuthIdIn(anyList()))
+                .thenAnswer(invocation -> {
+                    List<String> ids = invocation.getArgument(0);
+                    return ids.stream()
+                            .map(id -> User.builder().id(UUID.randomUUID()).authId(id).firstName("User").lastName("Test").addresses(new ArrayList<>()).build())
+                            .toList();
+                });
+
+        List<UserProfileResponse> result = userService.getUsersBatch(largeBatch);
+
+        assertNotNull(result);
+        assertEquals(1200, result.size());
+        verify(userRepository, times(3)).findAllByAuthIdIn(anyList());
+    }
+
+    // ==========================================
+    // GET ADDRESSES TESTS
+    // ==========================================
+
+    @Test
+    @DisplayName("getAddresses - Returns list of addresses for user")
+    void testGetAddresses_Success() {
+        Address address = Address.builder()
+                .id(testAddressId)
+                .user(testUser)
+                .street("123 Main St")
+                .city("Springfield")
+                .state("IL")
+                .zipCode("62701")
+                .country("USA")
+                .isDefault(true)
+                .build();
+        testUser.setAddresses(List.of(address));
+
+        when(userRepository.findByAuthId(testAuthId)).thenReturn(Optional.of(testUser));
+
+        List<AddressDto> result = userService.getAddresses(testAuthId);
+
+        assertNotNull(result);
+        assertEquals(1, result.size());
+        assertEquals("Springfield", result.get(0).getCity());
+        verify(userRepository, times(1)).findByAuthId(testAuthId);
+    }
+
+    @Test
+    @DisplayName("getAddresses - User not found throws ResourceNotFoundException")
+    void testGetAddresses_UserNotFound_ThrowsException() {
+        when(userRepository.findByAuthId(testAuthId)).thenReturn(Optional.empty());
+
+        assertThrows(ResourceNotFoundException.class, () ->
+                userService.getAddresses(testAuthId));
+
+        verify(userRepository, times(1)).findByAuthId(testAuthId);
     }
 }

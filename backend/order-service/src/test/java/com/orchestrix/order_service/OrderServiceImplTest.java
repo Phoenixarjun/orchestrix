@@ -241,6 +241,116 @@ class OrderServiceImplTest {
         }
 
         @Test
+        @DisplayName("should return existing order when DataIntegrityViolationException occurs due to race condition")
+        void shouldReturnExistingOrderOnDataIntegrityViolation() {
+            Cart cart = buildCart("prod-001", "1");
+            ProductReference prod = ProductReference.builder()
+                    .productId("prod-001").name("P").price(new BigDecimal("5.00")).inStock(true).build();
+
+            Order existingOrder = Order.builder()
+                    .id("existing-race-order")
+                    .customerId(USER_ID)
+                    .idempotencyKey(IDEMPOTENCY_KEY)
+                    .shippingAddressId(ADDRESS_ID)
+                    .totalAmount(new BigDecimal("5.00"))
+                    .status(OrderStatus.CREATED)
+                    .build();
+
+            when(orderRepository.findByIdempotencyKeyWithItems(IDEMPOTENCY_KEY))
+                    .thenReturn(Optional.empty())
+                    .thenReturn(Optional.of(existingOrder));
+            when(cartService.getCart(CART_ID)).thenReturn(cart);
+            when(productReferenceRepository.findById("prod-001")).thenReturn(Optional.of(prod));
+            when(orderRepository.save(any(Order.class)))
+                    .thenThrow(new org.springframework.dao.DataIntegrityViolationException("Duplicate key"));
+
+            TransactionSynchronizationManager.initSynchronization();
+            try {
+                Order result = orderService.checkout(USER_ID, IDEMPOTENCY_KEY, ADDRESS_ID);
+
+                assertThat(result.getId()).isEqualTo("existing-race-order");
+            } finally {
+                TransactionSynchronizationManager.clearSynchronization();
+            }
+        }
+
+        @Test
+        @DisplayName("should throw 500 when ObjectMapper writeValueAsString fails")
+        void shouldThrow500WhenJsonSerializationFails() throws Exception {
+            Cart cart = buildCart("prod-001", "1");
+            ProductReference prod = ProductReference.builder()
+                    .productId("prod-001").name("P").price(new BigDecimal("5.00")).inStock(true).build();
+
+            Order savedOrder = Order.builder()
+                    .id("order-json-fail")
+                    .customerId(USER_ID)
+                    .idempotencyKey(IDEMPOTENCY_KEY)
+                    .shippingAddressId(ADDRESS_ID)
+                    .totalAmount(new BigDecimal("5.00"))
+                    .status(OrderStatus.CREATED)
+                    .build();
+            savedOrder.addItem(OrderItem.builder()
+                    .productId("prod-001").quantity(1).priceAtPurchase(new BigDecimal("5.00")).build());
+
+            when(orderRepository.findByIdempotencyKeyWithItems(IDEMPOTENCY_KEY)).thenReturn(Optional.empty());
+            when(cartService.getCart(CART_ID)).thenReturn(cart);
+            when(productReferenceRepository.findById("prod-001")).thenReturn(Optional.of(prod));
+            when(orderRepository.save(any(Order.class))).thenReturn(savedOrder);
+            when(objectMapper.writeValueAsString(any())).thenThrow(new RuntimeException("JSON serialization failed"));
+
+            TransactionSynchronizationManager.initSynchronization();
+            try {
+                assertThatThrownBy(() -> orderService.checkout(USER_ID, IDEMPOTENCY_KEY, ADDRESS_ID))
+                        .isInstanceOf(ResponseStatusException.class)
+                        .satisfies(ex -> {
+                            ResponseStatusException rse = (ResponseStatusException) ex;
+                            assertThat(rse.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
+                            assertThat(rse.getReason()).contains("Outbox creation failed");
+                        });
+            } finally {
+                TransactionSynchronizationManager.clearSynchronization();
+            }
+        }
+
+        @Test
+        @DisplayName("should throw 500 when OutboxEventRepository save throws generic exception")
+        void shouldThrow500WhenOutboxSaveFails() throws Exception {
+            Cart cart = buildCart("prod-001", "1");
+            ProductReference prod = ProductReference.builder()
+                    .productId("prod-001").name("P").price(new BigDecimal("5.00")).inStock(true).build();
+
+            Order savedOrder = Order.builder()
+                    .id("order-outbox-fail")
+                    .customerId(USER_ID)
+                    .idempotencyKey(IDEMPOTENCY_KEY)
+                    .shippingAddressId(ADDRESS_ID)
+                    .totalAmount(new BigDecimal("5.00"))
+                    .status(OrderStatus.CREATED)
+                    .build();
+            savedOrder.addItem(OrderItem.builder()
+                    .productId("prod-001").quantity(1).priceAtPurchase(new BigDecimal("5.00")).build());
+
+            when(orderRepository.findByIdempotencyKeyWithItems(IDEMPOTENCY_KEY)).thenReturn(Optional.empty());
+            when(cartService.getCart(CART_ID)).thenReturn(cart);
+            when(productReferenceRepository.findById("prod-001")).thenReturn(Optional.of(prod));
+            when(orderRepository.save(any(Order.class))).thenReturn(savedOrder);
+            when(outboxEventRepository.save(any(OutboxEvent.class)))
+                    .thenThrow(new RuntimeException("Database connection lost"));
+
+            TransactionSynchronizationManager.initSynchronization();
+            try {
+                assertThatThrownBy(() -> orderService.checkout(USER_ID, IDEMPOTENCY_KEY, ADDRESS_ID))
+                        .isInstanceOf(ResponseStatusException.class)
+                        .satisfies(ex -> {
+                            ResponseStatusException rse = (ResponseStatusException) ex;
+                            assertThat(rse.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
+                        });
+            } finally {
+                TransactionSynchronizationManager.clearSynchronization();
+            }
+        }
+
+        @Test
         @DisplayName("should register TransactionSynchronization to clear cart after commit")
         void shouldRegisterSynchronizationToClearCartAfterCommit() throws Exception {
             Cart cart = buildCart("prod-001", "1");
@@ -327,6 +437,37 @@ class OrderServiceImplTest {
             orderService.updateOrderStatus("order-002", "CANCELLED", "duplicate cancel");
 
             verify(orderRepository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("should throw 404 when order not found")
+        void shouldThrow404WhenOrderNotFound() {
+            when(orderRepository.findById("non-existent-order")).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> orderService.updateOrderStatus("non-existent-order", "CONFIRMED", "reason"))
+                    .isInstanceOf(ResponseStatusException.class)
+                    .satisfies(ex -> {
+                        ResponseStatusException rse = (ResponseStatusException) ex;
+                        assertThat(rse.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+                        assertThat(rse.getReason()).contains("Order not found");
+                    });
+        }
+
+        @Test
+        @DisplayName("should throw 400 when newStatus is invalid enum value")
+        void shouldThrow400OnInvalidStatusEnum() {
+            Order order = Order.builder()
+                    .id("order-003")
+                    .customerId(USER_ID)
+                    .idempotencyKey("idem3")
+                    .totalAmount(new BigDecimal("50.00"))
+                    .status(OrderStatus.CREATED)
+                    .build();
+
+            when(orderRepository.findById("order-003")).thenReturn(Optional.of(order));
+
+            assertThatThrownBy(() -> orderService.updateOrderStatus("order-003", "INVALID_STATUS", "reason"))
+                    .isInstanceOf(IllegalArgumentException.class);
         }
     }
 }
