@@ -1,0 +1,67 @@
+server:
+  port: 8000
+spring:
+  application:
+    name: api-gateway
+  reactor:
+    context-propagation: auto
+  data:
+    redis:
+      host: ${REDIS_HOST:valkey-ai}
+      port: ${REDIS_PORT:6379}
+  cloud:
+    gateway:
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            allowedOrigins: "*"
+            allowedMethods: "*"
+            allowedHeaders: "*"
+            allowCredentials: true
+
+application:
+  security:
+    jwt:
+      secret-key: 404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970
+
+services:
+  auth:
+    url: ${SERVICES_AUTH_URL:http://auth-service:9001}
+  catalog:
+    url: ${SERVICES_CATALOG_URL:http://catalog-service:9002}
+  user:
+    url: ${SERVICES_USER_URL:http://user-service:8083}
+  order:
+    url: ${SERVICES_ORDER_URL:http://order-service:9003}
+  payment:
+    url: ${SERVICES_PAYMENT_URL:http://payment-service:9006}
+  inventory:
+    url: ${SERVICES_INVENTORY_URL:http://inventory-service:9005}
+  bpo:
+    url: ${SERVICES_BPO_URL:http://bpo-service:9007}
+  ai:
+    url: ${SERVICES_AI_URL:http://ai-service:9008}
+  engagement:
+    url: ${SERVICES_ENGAGEMENT_URL:http://engagement-service:9009}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus,info
+  endpoint:
+    health:
+      show-details: always
+  metrics:
+    tags:
+      application: ${spring.application.name}
+  tracing:
+    sampling:
+      probability: 1.0
+  zipkin:
+    tracing:
+      endpoint: http://zipkin:9411/api/v2/spans
+
+logging:
+  pattern:
+    console: "%d{HH:mm:ss.SSS} [%thread] %-5level [%X{traceId:-},%X{spanId:-}] %logger{36} - %msg%n"

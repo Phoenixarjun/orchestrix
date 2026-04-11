@@ -1,4 +1,6 @@
-const API_URL = process.env.NEXT_PUBLIC_API_GATEWAY_URL ?? 'http://localhost:8000';
+import { ENV, getApiGatewayUrl } from '@/lib/config/env';
+
+const API_URL = getApiGatewayUrl();
 
 export interface AddressResponse {
   id: string;

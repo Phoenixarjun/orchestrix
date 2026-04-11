@@ -15,7 +15,6 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/bpo/tickets")
-@CrossOrigin(origins = "*")
 @RequiredArgsConstructor
 public class TicketController {
 

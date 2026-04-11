@@ -1,7 +1,8 @@
 import { secureFetch } from '@/lib/api/apiClient';
 import { AdminUserResponse, PaginatedResponse, UpdateRoleRequest, UpdateStatusRequest } from './admin.types';
+import { ENV, getApiGatewayUrl } from '@/lib/config/env';
 
-const API_URL = process.env.NEXT_PUBLIC_API_GATEWAY_URL ?? 'http://localhost:8000';
+const API_URL = getApiGatewayUrl();
 
 export const adminApi = {
   getUsers: async (

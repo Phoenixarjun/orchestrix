@@ -11,8 +11,9 @@ import type {
   ApiResponse,
   PaginatedResponse,
 } from '../types/bpo.types';
+import { ENV, getApiGatewayUrl } from '@/lib/config/env';
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:9007/api/bpo/tickets';
+const API_BASE = `${getApiGatewayUrl()}/api/bpo/tickets`;
 
 // ==========================================
 // RESPONSE HANDLER

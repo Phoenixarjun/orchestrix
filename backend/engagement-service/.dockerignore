@@ -1,0 +1,13 @@
+.git
+.gitignore
+.env
+.env.*
+*.md
+docs/
+vendor/
+*_test.go
+test_*.go
+Makefile
+docker-compose.yml
+Dockerfile
+.dockerignore
