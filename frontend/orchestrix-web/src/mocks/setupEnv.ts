@@ -11,7 +11,7 @@
  * Add the following to jest.setup.ts:
  */
 
-import { server } from './mocks/server';
+import { server } from './server';
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'bypass' }));
 

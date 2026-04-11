@@ -5,8 +5,9 @@ import { redirect } from 'next/navigation';
 import { isRedirectError } from 'next/dist/client/components/redirect-error';
 import type { LoginFormData, RegisterFormData } from '@/lib/schema/auth.schema';
 import { authResponseSchema } from '@/lib/schema/auth.schema';
+import { ENV, getApiGatewayUrl } from '@/lib/config/env';
 
-const API_URL = process.env.NEXT_PUBLIC_API_GATEWAY_URL ?? 'http://localhost:8000';
+const API_URL = getApiGatewayUrl();
 
 const COOKIE_NAME = 'orchestrix_token';
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 7;

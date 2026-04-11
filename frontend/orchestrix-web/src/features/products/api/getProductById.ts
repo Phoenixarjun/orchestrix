@@ -1,8 +1,9 @@
 import { Product } from "../types/product.types";
+import { getApiGatewayUrl } from "@/lib/config/env";
 
 export async function getProductById(id: string): Promise<Product | null> {
   try {
-    const res = await fetch(`http://localhost:8000/api/products/${id}`, {
+    const res = await fetch(`${getApiGatewayUrl()}/api/products/${id}`, {
       next: { revalidate: 30 }, // ISR
     });
 

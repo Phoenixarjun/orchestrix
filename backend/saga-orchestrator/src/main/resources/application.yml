@@ -27,7 +27,7 @@ spring:
   # Redpanda (Kafka) Connection
   # ----------------------------------------
   kafka:
-    bootstrap-servers: localhost:9092
+    bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:redpanda:29092}
 
     # Consumer: To listen to "order-events", "payment-events", etc.
     consumer:
@@ -47,13 +47,19 @@ management:
   endpoints:
     web:
       exposure:
-        include: health, prometheus, info
+        include: health,prometheus,info
   endpoint:
     health:
       show-details: always
   metrics:
     tags:
       application: ${spring.application.name}
+  tracing:
+    sampling:
+      probability: 1.0
+  zipkin:
+    tracing:
+      endpoint: http://zipkin:9411/api/v2/spans
 
 
 logging:
@@ -61,3 +67,5 @@ logging:
     # Mute the noisy Hibernate duplicate key stack traces (our Idempotency aspect handles them gracefully)
     org.hibernate.engine.jdbc.spi.SqlExceptionHelper: FATAL
     org.hibernate.orm.jdbc.error: FATAL
+  pattern:
+    console: "%d{HH:mm:ss.SSS} [%thread] %-5level [%X{traceId:-},%X{spanId:-}] %logger{36} - %msg%n"

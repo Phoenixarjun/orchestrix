@@ -2,11 +2,14 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { BrainCircuit } from 'lucide-react';
 import { TelemetryCharts } from '@/features/admin/components/TelemetryCharts';
+import { ENV, getApiGatewayUrl } from '@/lib/config/env';
 
 export const metadata = {
   title: 'AI Management Dashboard',
   description: 'Orchestrix telemetry and metrics for the Multi-Agent engine.',
 };
+
+export const dynamic = 'force-dynamic';
 
 export type TelemetryData = {
   overview: {
@@ -36,8 +39,7 @@ async function getTelemetryData(): Promise<TelemetryData | null> {
     redirect('/auth/login');
   }
 
-  const gatewayUrl = process.env.NEXT_PUBLIC_API_GATEWAY_URL ?? 'http://localhost:8080';
-  const endpoint = `${gatewayUrl}/api/v1/admin/telemetry/stats`;
+  const endpoint = `${getApiGatewayUrl()}/api/v1/admin/telemetry/stats`;
 
   try {
     const res = await fetch(endpoint, {

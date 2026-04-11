@@ -16,6 +16,7 @@ import (
 	"github.com/orchestrix/engagement-service/internal/interaction"
 	"github.com/orchestrix/engagement-service/internal/middleware"
 	ginprometheus "github.com/zsais/go-gin-prometheus"
+	"go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin"
 )
 
 type Server struct {
@@ -32,6 +33,7 @@ func NewServer(
 ) *Server {
 	gin.SetMode(cfg.GinMode)
 	engine := gin.Default()
+	engine.Use(otelgin.Middleware("engagement-service"))
 
 	p := ginprometheus.NewPrometheus("engagement-service")
 	p.Use(engine)

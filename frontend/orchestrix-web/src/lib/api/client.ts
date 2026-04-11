@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { ENV, getApiGatewayUrl } from '@/lib/config/env';
 
 /**
  * Base Axios client for the Orchestrix API Gateway.
@@ -6,7 +7,7 @@ import axios from 'axios';
  * Interceptors centralize auth header injection and error normalization.
  */
 const apiClient = axios.create({
-  baseURL: process.env.NEXT_PUBLIC_API_GATEWAY_URL ?? 'http://localhost:8000',
+  baseURL: getApiGatewayUrl(),
   headers: {
     'Content-Type': 'application/json',
   },
