@@ -226,6 +226,11 @@ services:
     volumes:
       - valkey_ai_data:/data
     command: ["valkey-server", "--appendonly", "yes"]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
 
   # ----------------------------------------
   # NEW: 5.e In-Memory Cache (Valkey - Engagement Service)
@@ -257,9 +262,6 @@ services:
       - "9092:9092"
       - "8081:8081"
       - "8082:8082"
-      - "9644:9644"
-    volumes:
-      - redpanda_data:/var/lib/redpanda/data
 
   # ----------------------------------------
   # 7. Redpanda Console (Kafka UI)
@@ -302,13 +304,37 @@ services:
       - clickhouse_data:/var/lib/clickhouse
       - clickhouse_logs:/var/log/clickhouse-server
     healthcheck:
-      test: ["CMD", "wget", "--spider", "-q", "-O", "-", "http://localhost:8123/ping"]
-      interval: 5s
+      test: ["CMD", "clickhouse-client", "--user", "analytics_admin", "--password", "analytics_password", "--query", "SELECT 1"]
+      interval: 10s
       timeout: 5s
       retries: 5
+      start_period: 60s
 
   # ----------------------------------------
-  # 10. Observability: Prometheus (Metrics Scraper)
+  # 10. Observability: Zipkin (Distributed Tracing)
+  # ----------------------------------------
+  zipkin:
+    image: openzipkin/zipkin
+    container_name: orchestrix-zipkin
+    ports:
+      - "9411:9411"
+
+  # ----------------------------------------
+  # 10.5 Observability: OTel Collector (OTLP -> Zipkin Bridge)
+  # ----------------------------------------
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:latest
+    container_name: orchestrix-otel-collector
+    command: ["--config=/etc/otel-collector-config.yaml"]
+    volumes:
+      - ./otel-collector-config.yaml:/etc/otel-collector-config.yaml
+    ports:
+      - "4318:4318"
+    depends_on:
+      - zipkin
+
+  # ----------------------------------------
+  # 11. Observability: Prometheus (Metrics Scraper)
   # ----------------------------------------
   prometheus:
     image: prom/prometheus:latest
@@ -338,7 +364,342 @@ services:
     depends_on:
       - clickhouse
       - prometheus
-      
+
+  # ----------------------------------------
+  # 12. AI Service (Python FastAPI)
+  # ----------------------------------------
+  ai-service:
+    build:
+      context: ../backend/ai-service
+      dockerfile: Dockerfile
+    container_name: orchestrix-ai-service
+    ports:
+      - "9008:9008"
+    env_file:
+      - .env.local
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://ai_admin:ai_password@postgres-ai:5432/ai_db
+      - REDIS_URL=redis://valkey-ai:6379/0
+      - KAFKA_BROKER_URL=redpanda:29092
+      - OTEL_COLLECTOR_ENDPOINT=${OTEL_COLLECTOR_URL}
+    depends_on:
+      postgres-ai:
+        condition: service_healthy
+      valkey-ai:
+        condition: service_started
+      redpanda:
+        condition: service_started
+      otel-collector:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:9008/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+
+  # ----------------------------------------
+  # 13. Discovery Service (Go)
+  # ----------------------------------------
+  discovery-service:
+    build:
+      context: ../backend/discovery-service
+      dockerfile: Dockerfile
+    container_name: orchestrix-discovery-service
+    ports:
+      - "9011:9011"
+    env_file:
+      - .env.local
+    environment:
+      - PORT=9011
+      - REDIS_HOST=valkey-ai:6379
+      - KAFKA_BROKER=redpanda:29092
+      - ZIPKIN_ENDPOINT=${ZIPKIN_TRACE_URL}
+    depends_on:
+      valkey-ai:
+        condition: service_started
+      redpanda:
+        condition: service_started
+    restart: unless-stopped
+
+  # ----------------------------------------
+  # 14. Engagement Service (Go)
+  # ----------------------------------------
+  engagement-service:
+    build:
+      context: ../backend/engagement-service
+      dockerfile: Dockerfile
+    container_name: orchestrix-engagement-service
+    ports:
+      - "9009:9009"
+    environment:
+      - PORT=9009
+      - DB_HOST=postgres-engagement
+      - DB_USER=engagement_admin
+      - DB_PASSWORD=engagement_password
+      - DB_NAME=engagement_db
+      - DB_PORT=5432
+      - REDIS_ADDR=valkey-engagement:6379
+      - KAFKA_BROKERS=redpanda:29092
+      - ZIPKIN_ENDPOINT=${ZIPKIN_TRACE_URL}
+    depends_on:
+      postgres-engagement:
+        condition: service_healthy
+      valkey-engagement:
+        condition: service_started
+      redpanda:
+        condition: service_started
+    restart: unless-stopped
+
+  # ----------------------------------------
+  # 15. Analytics Service (Go)
+  # ----------------------------------------
+  analytics-service:
+    build:
+      context: ../backend/analytics-service
+      dockerfile: Dockerfile
+    container_name: orchestrix-analytics-service
+    ports:
+      - "9010:9010"
+    environment:
+      - METRICS_PORT=9010
+      - CLICKHOUSE_ADDR=clickhouse:9000
+      - CLICKHOUSE_USER=analytics_admin
+      - CLICKHOUSE_PASSWORD=analytics_password
+      - CLICKHOUSE_DB=analytics_db
+      - KAFKA_BROKER=redpanda:29092
+      - ZIPKIN_ENDPOINT=${ZIPKIN_TRACE_URL}
+    depends_on:
+      clickhouse:
+        condition: service_healthy
+      redpanda:
+        condition: service_started
+    restart: unless-stopped
+
+  # ----------------------------------------
+  # 16. API Gateway (Java 21)
+  # ----------------------------------------
+  api-gateway:
+    build:
+      context: ../backend/api-gateway
+      dockerfile: Dockerfile
+    container_name: orchestrix-api-gateway
+    ports:
+      - "8000:8000"
+    environment:
+      - SPRING_DATA_REDIS_HOST=valkey-ai
+      - SPRING_DATA_REDIS_PORT=6379
+      - SERVICES_AUTH_URL=http://auth-service:9001
+      - SERVICES_USER_URL=http://user-service:8083
+      - SERVICES_CATALOG_URL=http://discovery-service:9011
+      - SERVICES_ORDER_URL=http://order-service:9003
+      - SERVICES_PAYMENT_URL=http://payment-service:9006
+      - SERVICES_INVENTORY_URL=http://inventory-service:9005
+      - SERVICES_BPO_URL=http://bpo-service:9007
+      - SERVICES_AI_URL=http://ai-service:9008
+      - SERVICES_ENGAGEMENT_URL=http://engagement-service:9009
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=${ZIPKIN_TRACE_URL}
+      - MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE=health,prometheus,info,env
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "-O", "-", "http://localhost:8000/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    depends_on:
+      valkey-ai:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ----------------------------------------
+  # 17. Auth Service (Java 25)
+  # ----------------------------------------
+  auth-service:
+    build:
+      context: ../backend/auth-service
+      dockerfile: Dockerfile
+    container_name: orchestrix-auth-service
+    ports:
+      - "9001:9001"
+    environment:
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres-auth:5432/auth_db
+      - SPRING_DATASOURCE_USERNAME=auth_user
+      - SPRING_DATASOURCE_PASSWORD=auth_password
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=${ZIPKIN_TRACE_URL}
+    depends_on:
+      postgres-auth:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ----------------------------------------
+  # 18. User Service (Java 21)
+  # ----------------------------------------
+  user-service:
+    build:
+      context: ../backend/user-service
+      dockerfile: Dockerfile
+    container_name: orchestrix-user-service
+    ports:
+      - "8083:8083"
+    environment:
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres-user:5432/user_db
+      - SPRING_DATASOURCE_USERNAME=user_profile_admin
+      - SPRING_DATASOURCE_PASSWORD=user_profile_password
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=${ZIPKIN_TRACE_URL}
+    depends_on:
+      postgres-user:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ----------------------------------------
+  # 19. Saga Orchestrator (Java 21)
+  # ----------------------------------------
+  saga-orchestrator:
+    build:
+      context: ../backend/saga-orchestrator
+      dockerfile: Dockerfile
+    container_name: orchestrix-saga-orchestrator
+    ports:
+      - "9004:9004"
+    environment:
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres-saga:5432/saga_db
+      - SPRING_DATASOURCE_USERNAME=saga_user
+      - SPRING_DATASOURCE_PASSWORD=saga_password
+      - SPRING_KAFKA_BOOTSTRAP_SERVERS=redpanda:29092
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=${ZIPKIN_TRACE_URL}
+    depends_on:
+      postgres-saga:
+        condition: service_healthy
+      redpanda:
+        condition: service_started
+    restart: unless-stopped
+
+  # ----------------------------------------
+  # 20. Payment Service (Java 21)
+  # ----------------------------------------
+  payment-service:
+    build:
+      context: ../backend/payment-service
+      dockerfile: Dockerfile
+    container_name: orchestrix-payment-service
+    ports:
+      - "9006:9006"
+    environment:
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres-payment:5432/payment_db
+      - SPRING_DATASOURCE_USERNAME=payment_user
+      - SPRING_DATASOURCE_PASSWORD=payment_password
+      - SPRING_KAFKA_BOOTSTRAP_SERVERS=redpanda:29092
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=${ZIPKIN_TRACE_URL}
+    depends_on:
+      postgres-payment:
+        condition: service_healthy
+      redpanda:
+        condition: service_started
+    restart: unless-stopped
+
+  # ----------------------------------------
+  # 21. Order Service (Java 21)
+  # ----------------------------------------
+  order-service:
+    build:
+      context: ../backend/order-service
+      dockerfile: Dockerfile
+    container_name: orchestrix-order-service
+    ports:
+      - "9003:9003"
+    environment:
+      - DB_HOST=postgres-order
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres-order:5432/order_db
+      - SPRING_DATASOURCE_USERNAME=order_user
+      - SPRING_DATASOURCE_PASSWORD=order_password
+      - REDIS_HOST=valkey-cart
+      - REDIS_PORT=6379
+      - SPRING_KAFKA_BOOTSTRAP_SERVERS=redpanda:29092
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=${ZIPKIN_TRACE_URL}
+    depends_on:
+      postgres-order:
+        condition: service_healthy
+      valkey-cart:
+        condition: service_started
+      redpanda:
+        condition: service_started
+    restart: unless-stopped
+
+  # ----------------------------------------
+  # 22. Inventory Service (Java 21)
+  # ----------------------------------------
+  inventory-service:
+    build:
+      context: ../backend/inventory-service
+      dockerfile: Dockerfile
+    container_name: orchestrix-inventory-service
+    ports:
+      - "9005:9005"
+    environment:
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres-inventory:5432/inventory_db
+      - SPRING_DATASOURCE_USERNAME=inventory_admin
+      - SPRING_DATASOURCE_PASSWORD=inventory_password
+      - SPRING_DATA_REDIS_HOST=valkey-inventory
+      - SPRING_DATA_REDIS_PORT=6379
+      - SPRING_KAFKA_BOOTSTRAP_SERVERS=redpanda:29092
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=${ZIPKIN_TRACE_URL}
+    depends_on:
+      postgres-inventory:
+        condition: service_healthy
+      valkey-inventory:
+        condition: service_started
+      redpanda:
+        condition: service_started
+    restart: unless-stopped
+
+  # ----------------------------------------
+  # 23. BPO Service (Java 21)
+  # ----------------------------------------
+  bpo-service:
+    build:
+      context: ../backend/bpo-service
+      dockerfile: Dockerfile
+    container_name: orchestrix-bpo-service
+    ports:
+      - "9007:9007"
+    environment:
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres-bpo:5432/bpo_db
+      - SPRING_DATASOURCE_USERNAME=bpo_admin
+      - SPRING_DATASOURCE_PASSWORD=bpo_password
+      - REDIS_HOST=valkey-ai
+      - REDIS_PORT=6379
+      - SPRING_KAFKA_BOOTSTRAP_SERVERS=redpanda:29092
+      - MANAGEMENT_ZIPKIN_TRACING_ENDPOINT=${ZIPKIN_TRACE_URL}
+    depends_on:
+      postgres-bpo:
+        condition: service_healthy
+      valkey-ai:
+        condition: service_started
+      redpanda:
+        condition: service_started
+    restart: unless-stopped
+
+  # ----------------------------------------
+  # 24. Frontend (Next.js 16 - pnpm)
+  # ----------------------------------------
+  frontend:
+    build:
+      context: ../frontend/orchestrix-web
+      dockerfile: Dockerfile
+    container_name: orchestrix-frontend
+    ports:
+      - "3000:3000"
+    environment:
+      - PORT=3000
+      - HOSTNAME=0.0.0.0
+      - NEXT_PUBLIC_API_GATEWAY_URL=http://localhost:8000
+      - API_GATEWAY_INTERNAL_URL=http://api-gateway:8000
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+    restart: unless-stopped
+
 volumes:
   pg_order_data:
   pg_saga_data:

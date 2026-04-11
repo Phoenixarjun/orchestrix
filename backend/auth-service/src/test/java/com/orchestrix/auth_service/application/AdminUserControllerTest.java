@@ -1,7 +1,5 @@
-package com.orchestrix.auth_service;
+package com.orchestrix.auth_service.application;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.orchestrix.auth_service.application.AdminUserService;
 import com.orchestrix.auth_service.infrastructure.web.AdminUserController;
 import com.orchestrix.auth_service.infrastructure.web.dto.AdminUserResponse;
 import com.orchestrix.auth_service.infrastructure.web.dto.PaginatedResponse;
@@ -30,7 +28,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class AdminUserControllerTest {
 
     private MockMvc mockMvc;
-    private ObjectMapper objectMapper;
+
 
     @Mock
     private AdminUserService adminUserService;
@@ -43,7 +41,6 @@ class AdminUserControllerTest {
     @BeforeEach
     void setUp() {
         mockMvc = MockMvcBuilders.standaloneSetup(adminUserController).build();
-        objectMapper = new ObjectMapper();
     }
 
     @Test

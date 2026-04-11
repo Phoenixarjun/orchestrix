@@ -1,4 +1,5 @@
 import { Product } from "../types/product.types";
+import { getApiGatewayUrl } from "@/lib/config/env";
 
 interface RawProduct {
   id?: string;
@@ -27,7 +28,7 @@ export async function fetchProductsByIds(ids: string[]): Promise<Map<string, Pro
     const uniqueIds = [...new Set(ids)];
     
     const response = await fetch(
-      `http://localhost:8000/api/products?ids=${uniqueIds.join(',')}&limit=100`,
+      `${getApiGatewayUrl()}/api/products?ids=${uniqueIds.join(',')}&limit=100`,
       { cache: 'no-store' }
     );
 

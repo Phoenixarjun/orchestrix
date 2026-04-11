@@ -10,6 +10,7 @@ import { useToast } from "@/components/toast/ToastProvider";
 import { Button } from "@/components/ui/Button";
 import { EngagementBar } from "@/features/engagement/components/EngagementBar";
 import { CommentSection } from "@/features/engagement/components/CommentSection";
+import { ENV } from "@/lib/config/env";
 
 interface ProductDetailClientProps {
   product: Product;
@@ -37,7 +38,7 @@ export function ProductDetailClient({ product }: ProductDetailClientProps) {
       setIsLoadingStock(true);
       try {
         const response = await fetch(
-          `${process.env.NEXT_PUBLIC_API_GATEWAY_URL ?? 'http://localhost:8000'}/api/inventory/${product.id}`
+          `${ENV.API_GATEWAY_URL}/api/inventory/${product.id}`
         );
         if (response.ok) {
           const data: StockResponse = await response.json();

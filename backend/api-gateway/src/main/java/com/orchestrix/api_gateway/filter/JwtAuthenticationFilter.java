@@ -1,12 +1,12 @@
 package com.orchestrix.api_gateway.filter;
 
+import com.orchestrix.api_gateway.util.JwtUtil;
 import io.jsonwebtoken.Claims;
-import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.io.Decoders;
-import io.jsonwebtoken.security.Keys;
-import org.springframework.beans.factory.annotation.Value;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
+import org.springframework.core.Ordered;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -14,20 +14,28 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
-import javax.crypto.SecretKey;
 import java.util.List;
 
 @Component
-public class JwtAuthenticationFilter implements GlobalFilter {
+public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
+
+    @Override
+    public int getOrder() {
+        return 0;
+    }
 
     private static final Logger log = LoggerFactory.getLogger(JwtAuthenticationFilter.class);
+    private final JwtUtil jwtUtil;
+
+    // Inject JwtUtil so we don't duplicate decoding logic
+    public JwtAuthenticationFilter(JwtUtil jwtUtil) {
+        this.jwtUtil = jwtUtil;
+    }
 
     private static final List<String> PUBLIC_GET_ENDPOINTS = List.of(
             "/api/products",
-            "/api/inventory"
+            "/api/inventory",
+            "/ws-support/info" // SockJS connection negotiation MUST be public
     );
 
     private static final List<String> PUBLIC_POST_ENDPOINTS = List.of(
@@ -39,15 +47,11 @@ public class JwtAuthenticationFilter implements GlobalFilter {
     private static final List<String> PUBLIC_ANY_ENDPOINTS = List.of(
             "/api/auth/validate",
             "/api/wallets",
-            "/api/v1/chat" // <-- ADDED: Allows guests to hit the AI chat and stream endpoints
+            "/api/v1/chat"
     );
-
-    @Value("${application.security.jwt.secret-key}")
-    private String secretKey;
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
-
         String path = exchange.getRequest().getURI().getPath();
         HttpMethod method = exchange.getRequest().getMethod();
 
@@ -56,7 +60,7 @@ public class JwtAuthenticationFilter implements GlobalFilter {
             return chain.filter(exchange);
         }
 
-        // 2. ZERO TRUST: Strip out fake "X-User-Role" AND "X-User-Id" headers sent by hackers
+        // 2. ZERO TRUST: Strip out fake headers sent by external hackers
         ServerWebExchange mutatedExchange = exchange.mutate()
                 .request(r -> r.headers(headers -> {
                     headers.remove("X-User-Role");
@@ -64,98 +68,85 @@ public class JwtAuthenticationFilter implements GlobalFilter {
                 }))
                 .build();
 
-        // 3. Check if the endpoint is public
-        boolean isPublicGetEndpoint = PUBLIC_GET_ENDPOINTS.stream()
-                .anyMatch(publicPath -> path.startsWith(publicPath) && method == HttpMethod.GET);
+        // 3. Determine if endpoint is strictly public
+        boolean isPublicGet = PUBLIC_GET_ENDPOINTS.stream().anyMatch(p -> path.startsWith(p) && method == HttpMethod.GET);
+        boolean isPublicPost = PUBLIC_POST_ENDPOINTS.stream().anyMatch(p -> path.equals(p) && method == HttpMethod.POST);
+        boolean isPublicAny = PUBLIC_ANY_ENDPOINTS.stream().anyMatch(path::startsWith);
+        boolean isPublicEndpoint = isPublicGet || isPublicPost || isPublicAny;
 
-        boolean isPublicPostEndpoint = PUBLIC_POST_ENDPOINTS.stream()
-                .anyMatch(publicPath -> path.equals(publicPath) && method == HttpMethod.POST);
-
-        boolean isPublicAnyEndpoint = PUBLIC_ANY_ENDPOINTS.stream()
-                .anyMatch(publicPath -> path.startsWith(publicPath));
-
-        boolean isPublicEndpoint = isPublicGetEndpoint || isPublicPostEndpoint || isPublicAnyEndpoint;
-
-        // 4. Check if the user sent a JWT token
+        // 4. Extract Token
         String authHeader = mutatedExchange.getRequest().getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
-
+        String token = null;
+        
+        // SockJS/WebSockets sometimes send the token as a query parameter (e.g., ?token=...)
         if (authHeader != null && authHeader.startsWith("Bearer ")) {
-            String token = authHeader.substring(7);
+            token = authHeader.substring(7);
+        } else if (path.startsWith("/ws-support")) {
+            token = mutatedExchange.getRequest().getQueryParams().getFirst("token");
+        }
 
+        // 5. If no token and not public, block immediately
+        if (token == null && !isPublicEndpoint) {
+            log.warn("Missing Authorization token for protected endpoint: {} [{}]", path, method);
+            mutatedExchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
+            return mutatedExchange.getResponse().setComplete();
+        }
+
+        // 6. If token exists, verify it and enforce RBAC
+        if (token != null) {
             try {
-                // 5. Cryptographically verify the token
-                Claims claims = Jwts.parser()
-                        .verifyWith(getSigningKey())
-                        .build()
-                        .parseSignedClaims(token)
-                        .getPayload();
-
-                // 6. Extract Role and Subject (User ID)
+                Claims claims = jwtUtil.extractAllClaims(token);
                 String userId = claims.getSubject();
                 String role = claims.get("role", String.class);
-                if (role == null) {
-                    role = "ROLE_CUSTOMER";
-                }
+                if (role == null) role = "ROLE_CUSTOMER";
 
-                // 7. Inject the REAL, verified headers for downstream microservices
+                // Inject verified headers for downstream microservices
                 String finalRole = role;
                 mutatedExchange = mutatedExchange.mutate()
                         .request(r -> r.headers(headers -> {
                             headers.add("X-User-Role", finalRole);
-                            if (userId != null) {
-                                headers.add("X-User-Id", userId);
-                            }
+                            if (userId != null) headers.add("X-User-Id", userId);
                         }))
                         .build();
 
-                // 8. RBAC ENFORCEMENT ZONE
+                // --- RBAC ENFORCEMENT ZONE ---
+                
+                // Rule A: Admins can do absolutely anything.
+                if ("ROLE_ADMIN".equals(role)) {
+                    return chain.filter(mutatedExchange);
+                }
+
+                // Rule B: Admin endpoints strict lockdown
                 if (path.startsWith("/api/auth/admin")) {
-                    if (!"ROLE_ADMIN".equals(role)) {
-                        log.warn("RBAC VIOLATION: User {} with role {} attempted to access restricted ADMIN endpoint: {}", userId, role, path);
+                    log.warn("RBAC: User {} ({}) attempted to access ADMIN endpoint: {}", userId, role, path);
+                    mutatedExchange.getResponse().setStatusCode(HttpStatus.FORBIDDEN);
+                    return mutatedExchange.getResponse().setComplete();
+                }
+
+                // Rule C: BPO / Support strict lockdown
+                if (path.startsWith("/api/bpo")) {
+                    // Customers can only access their own tickets
+                    boolean isCustomerAllowed = (path.equals("/api/bpo/tickets") && method == HttpMethod.POST) 
+                                             || path.startsWith("/api/bpo/tickets/me");
+                    
+                    if (!isCustomerAllowed && !"ROLE_BPO".equals(role)) {
+                        log.warn("RBAC: User {} ({}) attempted to access BPO endpoint: {}", userId, role, path);
                         mutatedExchange.getResponse().setStatusCode(HttpStatus.FORBIDDEN);
                         return mutatedExchange.getResponse().setComplete();
                     }
                 }
 
-                if (path.startsWith("/api/bpo")) {
-                    boolean isCustomerEndpoint =
-                            (path.equals("/api/bpo/tickets") && method == HttpMethod.POST)
-                                    || path.startsWith("/api/bpo/tickets/me");
-
-                    if (!isCustomerEndpoint) {
-                        if (!"ROLE_BPO".equals(role) && !"ROLE_ADMIN".equals(role)) {
-                            log.warn("RBAC VIOLATION: User {} with role {} attempted to access restricted BPO endpoint: {}", userId, role, path);
-                            mutatedExchange.getResponse().setStatusCode(HttpStatus.FORBIDDEN);
-                            return mutatedExchange.getResponse().setComplete();
-                        }
-                    }
-                }
-
-            } catch (io.jsonwebtoken.ExpiredJwtException e) {
-                log.warn("JWT Verification failed - Token Expired: {}", e.getMessage());
-                mutatedExchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
-                return mutatedExchange.getResponse().setComplete();
-            } catch (io.jsonwebtoken.security.SignatureException | io.jsonwebtoken.MalformedJwtException e) {
-                log.warn("JWT Verification failed - Invalid Signature/Format: {}", e.getMessage());
-                mutatedExchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
-                return mutatedExchange.getResponse().setComplete();
             } catch (Exception e) {
-                log.error("JWT Verification failed - Unhandled Error: {}", e.getMessage());
-                mutatedExchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
-                return mutatedExchange.getResponse().setComplete();
+                log.error("JWT Verification failed: {}", e.getMessage());
+                // If it's a public endpoint, we just ignore the bad token and let them in as a guest
+                if (!isPublicEndpoint) {
+                    mutatedExchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
+                    return mutatedExchange.getResponse().setComplete();
+                }
             }
-        } else if (!isPublicEndpoint) {
-            log.warn("Missing Authorization Header for protected endpoint: {} [Method: {}]", path, method);
-            mutatedExchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
-            return mutatedExchange.getResponse().setComplete();
         }
 
-        // 9. Forward the safe, verified request downstream
+        // 7. Forward the request
         return chain.filter(mutatedExchange);
-    }
-
-    private SecretKey getSigningKey() {
-        byte[] keyBytes = Decoders.BASE64.decode(secretKey);
-        return Keys.hmacShaKeyFor(keyBytes);
     }
 }

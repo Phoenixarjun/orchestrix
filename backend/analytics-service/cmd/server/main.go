@@ -11,16 +11,21 @@ import (
 
 	"orchestrix-analytics/internal/clickhouse"
 	"orchestrix-analytics/internal/consumer"
+	"orchestrix-analytics/internal/tracing"
 
 	"github.com/gin-gonic/gin"
 	"github.com/joho/godotenv"
 	ginprometheus "github.com/zsais/go-gin-prometheus"
+	"go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin"
 )
 
 func main() {
 	if err := godotenv.Load(); err != nil {
 		log.Println("No .env file found, using system environment variables")
 	}
+
+	// 0. Initialize Tracing
+	tracing.InitTracing("analytics-service")
 
 	// 1. Connect to ClickHouse
 	clickhouseAddr := os.Getenv("CLICKHOUSE_ADDR")
@@ -47,6 +52,7 @@ func main() {
 	}
 
 	router := gin.Default()
+	router.Use(otelgin.Middleware("analytics-service"))
 	p := ginprometheus.NewPrometheus("analytics-service")
 	p.Use(router)
 
