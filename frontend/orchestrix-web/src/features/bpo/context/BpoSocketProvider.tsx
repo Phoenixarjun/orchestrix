@@ -7,9 +7,10 @@ import { toast } from 'sonner';
 import { mutate } from 'swr';
 import { useAuthStore } from '@/features/auth/store/authStore';
 import type { ChatMessage } from '../types/bpo.types';
+import { ENV } from '@/lib/config/env';
 
-const WS_ENDPOINT = process.env.NEXT_PUBLIC_WS_URL || 'http://localhost:9007/ws-support';
-const BPO_API_BASE = process.env.NEXT_PUBLIC_BPO_API_URL || 'http://localhost:9007/api/bpo';
+const WS_ENDPOINT = `${ENV.API_GATEWAY_URL}/ws-support`;
+const BPO_API_BASE = `${ENV.API_GATEWAY_URL}/api/bpo`;
 
 interface BpoSocketContextValue {
   subscribeToTicket: (ticketId: string, onMessage: (msg: ChatMessage) => void) => void;

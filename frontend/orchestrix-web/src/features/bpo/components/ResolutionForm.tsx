@@ -16,10 +16,15 @@ const resolutionSchema = z.object({
     .string()
     .min(10, 'Resolution note must be at least 10 characters')
     .max(2000, 'Resolution note cannot exceed 2000 characters'),
-  issueRefund: z.boolean().default(false),
+  issueRefund: z.boolean(),
 });
 
 type ResolutionFormData = z.infer<typeof resolutionSchema>;
+
+const resolutionFormDataDefault: ResolutionFormData = {
+  resolutionNote: '',
+  issueRefund: false,
+};
 
 interface ResolutionFormProps {
   ticketId: string;
@@ -47,13 +52,10 @@ export function ResolutionForm({
     formState: { errors, isDirty },
   } = useForm<ResolutionFormData>({
     resolver: zodResolver(resolutionSchema),
-    defaultValues: {
-      resolutionNote: '',
-      issueRefund: false,
-    },
+    defaultValues: resolutionFormDataDefault,
   });
 
-  const issueRefund = watch('issueRefund');
+  const issueRefund = watch('issueRefund') ?? false;
 
   const handleFormSubmit = async (data: ResolutionFormData) => {
     const logs = activeTicket?.interactionLogs || [];
@@ -68,7 +70,7 @@ export function ResolutionForm({
 
     const success = await onSubmit({
       resolutionNote: fullNote,
-      issueRefund: data.issueRefund,
+      issueRefund: data.issueRefund ?? false,
     });
 
     if (success) {

@@ -36,8 +36,8 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     @Override
     public void registerStompEndpoints(StompEndpointRegistry registry) {
         registry.addEndpoint("/ws-support")
-                // Open to all origins in dev; tighten to specific domains in production
-                .setAllowedOriginPatterns("*")
+                // Restrict to authorized origins (Frontend on port 3000)
+                .setAllowedOriginPatterns("http://localhost:3000")
                 // SockJS fallback for browsers without native WebSocket support
                 .withSockJS();
     }

@@ -1,18 +1,16 @@
 package com.orchestrix.api_gateway.filter;
 
+import com.orchestrix.api_gateway.util.JwtUtil;
 import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.io.Encoders;
 import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.mock.web.server.MockServerWebExchange;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
@@ -28,19 +26,23 @@ class JwtAuthenticationFilterTest {
     private JwtAuthenticationFilter filter;
     private GatewayFilterChain chain;
     private String base64Secret;
+    private JwtUtil jwtUtil;
 
     @BeforeEach
     void setUp() {
-        filter = new JwtAuthenticationFilter();
-        chain = mock(GatewayFilterChain.class);
-        when(chain.filter(any(ServerWebExchange.class))).thenReturn(Mono.empty());
-
-        // Generate a valid 256-bit secure key and encode as Base64 to match standard Jwt Filter expectations
-        byte[] keyBytes = new byte[32]; 
+        // 1. Generate a valid 256-bit secure key
+        byte[] keyBytes = new byte[32];
         new SecureRandom().nextBytes(keyBytes);
         base64Secret = Base64.getEncoder().encodeToString(keyBytes);
 
-        ReflectionTestUtils.setField(filter, "secretKey", base64Secret);
+        // 2. Initialize JwtUtil with the secret
+        jwtUtil = new JwtUtil(base64Secret);
+
+        // 3. Initialize Filter with the real utility
+        filter = new JwtAuthenticationFilter(jwtUtil);
+        
+        chain = mock(GatewayFilterChain.class);
+        when(chain.filter(any(ServerWebExchange.class))).thenReturn(Mono.empty());
     }
 
     private String generateToken(String sub, String role) {
@@ -60,7 +62,7 @@ class JwtAuthenticationFilterTest {
 
     @Test
     void filter_ValidToken_InjectsHeadersAndProceeds() {
-        String token = generateToken("user-123456", "ADMIN");
+        String token = generateToken("user-123456", "ROLE_ADMIN");
 
         MockServerHttpRequest request = MockServerHttpRequest
                 .get("/api/orders/123")
@@ -75,7 +77,7 @@ class JwtAuthenticationFilterTest {
         verify(chain, times(1)).filter(captor.capture());
 
         ServerWebExchange mutatedExchange = captor.getValue();
-        assertEquals("ADMIN", mutatedExchange.getRequest().getHeaders().getFirst("X-User-Role"));
+        assertEquals("ROLE_ADMIN", mutatedExchange.getRequest().getHeaders().getFirst("X-User-Role"));
         assertEquals("user-123456", mutatedExchange.getRequest().getHeaders().getFirst("X-User-Id"));
     }
 
@@ -111,7 +113,6 @@ class JwtAuthenticationFilterTest {
     void filter_PublicEndpoint_ProceedsWithoutToken() {
         MockServerHttpRequest request = MockServerHttpRequest
                 .get("/api/products") // Public GET
-                .method(org.springframework.http.HttpMethod.GET)
                 .build();
         MockServerWebExchange exchange = MockServerWebExchange.from(request);
 

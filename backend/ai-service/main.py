@@ -1,4 +1,12 @@
 from contextlib import asynccontextmanager
+import os
+from opentelemetry import trace, propagate
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import BatchSpanProcessor
+from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter
+from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+from opentelemetry.sdk.resources import Resource, SERVICE_NAME
+from opentelemetry.propagators.b3 import B3MultiFormat
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from prometheus_fastapi_instrumentator import Instrumentator, metrics
@@ -7,6 +15,22 @@ from app.core.config import settings
 from app.api.chat import router as chat_router
 from app.api.admin import router as admin_router
 from app.core.kafka import kafka_service
+
+
+def setup_otel_tracing(app: FastAPI):
+    otel_endpoint = os.getenv("OTEL_COLLECTOR_ENDPOINT", "http://otel-collector:4318")
+    if otel_endpoint:
+        trace.set_tracer_provider(
+            TracerProvider(resource=Resource.create({SERVICE_NAME: "ai-service"}))
+        )
+        otel_exporter = OTLPSpanExporter(endpoint=otel_endpoint, insecure=True)
+        trace.get_tracer_provider().add_span_processor(
+            BatchSpanProcessor(otel_exporter)
+        )
+        trace_propagator = B3MultiFormat()
+        propagate.set_global_textmap(trace_propagator)
+        FastAPIInstrumentor.instrument_app(app)
+        print(f"[OTel] Tracing initialized - exporting to {otel_endpoint}")
 
 
 @asynccontextmanager
@@ -25,9 +49,8 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+setup_otel_tracing(app)
 Instrumentator().instrument(app).expose(app)
-
-
 
 
 app.add_middleware(

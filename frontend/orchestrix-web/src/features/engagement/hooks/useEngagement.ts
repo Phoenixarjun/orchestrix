@@ -2,9 +2,10 @@ import { useState, useCallback } from 'react';
 import { secureFetch } from '@/lib/api/apiClient';
 import { Comment, EngagementStats } from '../types';
 import { useAuthStore } from '@/features/auth/store/authStore';
+import { ENV } from '@/lib/config/env';
 
 // The Go backend is routed through Spring Boot API Gateway
-const BASE_URL = `${process.env.NEXT_PUBLIC_API_GATEWAY_URL ?? 'http://localhost:8000'}/api/v1/engagement`;
+const BASE_URL = `${ENV.API_GATEWAY_URL}/api/v1/engagement`;
 
 export function useEngagement() {
   const [loading, setLoading] = useState(false);

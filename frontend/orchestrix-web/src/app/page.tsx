@@ -5,6 +5,8 @@ import { Suspense } from "react";
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 
+export const dynamic = 'force-dynamic';
+
 export default function Home() {
   return (
     <div className="flex flex-col min-h-screen bg-bg-surface">

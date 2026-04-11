@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { formatDistanceToNow } from 'date-fns';
-import { Ticket, ExternalLink, Skeleton } from 'lucide-react';
+import { Ticket, ExternalLink } from 'lucide-react';
 import { TicketResponse } from '../types/bpo.types';
 import { TicketBadge } from './TicketBadge';
 import { MyTicketsTableSkeleton } from './Skeletons';

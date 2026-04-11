@@ -1,6 +1,7 @@
 // src/features/admin/api/adminProducts.ts
+import { ENV, getApiGatewayUrl } from '@/lib/config/env';
 
-const API_URL = process.env.NEXT_PUBLIC_API_GATEWAY_URL ?? 'http://localhost:8000';
+const API_URL = getApiGatewayUrl();
 
 // ==========================================
 // TYPES

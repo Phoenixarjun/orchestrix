@@ -13,11 +13,16 @@ import (
 	"github.com/joho/godotenv"
 	"github.com/orchestrix/discovery-service/internal/handlers"
 	"github.com/orchestrix/discovery-service/internal/messaging"
+	"github.com/orchestrix/discovery-service/internal/tracing"
 	"github.com/orchestrix/discovery-service/pkg/db"
 	ginprometheus "github.com/zsais/go-gin-prometheus"
+	"go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin"
 )
 
 func main() {
+	// 0. Initialize Tracing
+	tracing.InitTracing("discovery-service")
+
 	// 1. Load the .env file
 	if err := godotenv.Load(); err != nil {
 		log.Println("No .env file found, relying on environment variables")
@@ -55,6 +60,7 @@ func main() {
 
 	// 5. Setup Gin Router
 	router := gin.Default()
+	router.Use(otelgin.Middleware("discovery-service"))
 
 	p := ginprometheus.NewPrometheus("discovery-service")
 	p.Use(router)

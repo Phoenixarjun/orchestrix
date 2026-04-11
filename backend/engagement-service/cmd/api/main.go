@@ -10,11 +10,15 @@ import (
 	"github.com/orchestrix/engagement-service/internal/infrastructure/database"
 	"github.com/orchestrix/engagement-service/internal/interaction"
 	"github.com/orchestrix/engagement-service/internal/server"
+	"github.com/orchestrix/engagement-service/internal/tracing"
 	"github.com/orchestrix/engagement-service/internal/worker"
 )
 
 func main() {
 	log.Println("Bootstrapping Engagement Service...")
+
+	// 0. Initialize Tracing
+	tracing.InitTracing("engagement-service")
 
 	// 1. Load Config
 	cfg := config.LoadConfig()
