@@ -1,0 +1,18 @@
+{
+  "test": "api-mix-test",
+  "timestamp": "2026-04-13T16:30:43.570Z",
+  "metrics": {
+    "success_rate": 0,
+    "p95_latency_ms": 13.507579999999999,
+    "p99_latency_ms": 0,
+    "avg_latency_ms": 6.938698258258256,
+    "rps": 54.37013015683418,
+    "total_requests": 1665,
+    "get_count": 803,
+    "post_count": 529,
+    "ai_chat_count": 333,
+    "get_p95_latency_ms": 13.48163,
+    "post_p95_latency_ms": 13.349799999999998,
+    "ai_chat_p95_latency_ms": 14.120839999999996
+  }
+}

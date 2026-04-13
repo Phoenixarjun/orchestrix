@@ -1,0 +1,62 @@
+# Orchestrix Project
+folder_tree.py
+tree.py
+
+# AI Agent Governance Files (do not commit)
+AGENT.md
+backend/AGENT.md
+frontend/AGENT.md
+
+# Environment files
+infra/.env
+infra/.env.local
+
+# IDE
+.idea/
+*.iml
+
+# Build outputs
+target/
+dist/
+build/
+out/
+
+# Dependencies
+node_modules/
+.pnp/
+.pnp.*
+
+# Next.js
+.next/
+out/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+
+# Java
+*.class
+*.jar
+*.war
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Secrets & Credentials (never commit)
+*.pem
+*.key
+credentials.json
+
+# Coverage
+coverage/
+htmlcov/
+
+# Debug logs
+npm-debug.log*
+yarn-error.log*
+*.log

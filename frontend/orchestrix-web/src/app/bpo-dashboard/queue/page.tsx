@@ -58,7 +58,7 @@ export default function QueuePage() {
             <Button
               variant="outline"
               size="sm"
-              onClick={fetchQueue}
+              onClick={() => fetchQueue()}
               disabled={queueLoading}
               className="gap-2"
             >
