@@ -3,8 +3,9 @@
 // ==========================================
 
 import { secureFetch } from '@/lib/api/apiClient';
+import { ENV, getApiGatewayUrl } from '@/lib/config/env';
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/users';
+const API_BASE = `${getApiGatewayUrl()}/api/users`;
 
 export interface CustomerProfileResponse {
   id: string;

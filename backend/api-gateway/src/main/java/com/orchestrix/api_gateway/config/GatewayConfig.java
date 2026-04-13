@@ -36,7 +36,6 @@ public class GatewayConfig {
     @Value("${services.bpo.url}")
     private String bpoServiceUrl;
 
-    // Added the AI Service URL injected from properties
     @Value("${services.ai.url}")
     private String aiServiceUrl;
 
@@ -47,43 +46,66 @@ public class GatewayConfig {
     public RouteLocator gatewayRoutes(RouteLocatorBuilder builder) {
         return builder.routes()
                 .route("auth-service", r -> r.path("/api/auth/**")
+                        .filters(f -> f.dedupeResponseHeader("Access-Control-Allow-Origin", "RETAIN_UNIQUE")
+                                       .dedupeResponseHeader("Access-Control-Allow-Credentials", "RETAIN_UNIQUE"))
                         .uri(authServiceUrl))
-
                 .route("catalog-service", r -> r.path("/api/products/**")
+                        .filters(f -> f.dedupeResponseHeader("Access-Control-Allow-Origin", "RETAIN_UNIQUE")
+                                       .dedupeResponseHeader("Access-Control-Allow-Credentials", "RETAIN_UNIQUE"))
                         .uri(catalogServiceUrl))
-
                 .route("user-service", r -> r.path("/api/users/**")
+                        .filters(f -> f.dedupeResponseHeader("Access-Control-Allow-Origin", "RETAIN_UNIQUE")
+                                       .dedupeResponseHeader("Access-Control-Allow-Credentials", "RETAIN_UNIQUE"))
                         .uri(userServiceUrl))
-
                 .route("cart-service", r -> r.path("/api/cart/**")
+                        .filters(f -> f.dedupeResponseHeader("Access-Control-Allow-Origin", "RETAIN_UNIQUE")
+                                       .dedupeResponseHeader("Access-Control-Allow-Credentials", "RETAIN_UNIQUE"))
                         .uri(orderServiceUrl))
-
                 .route("order-service", r -> r.path("/api/orders/**")
+                        .filters(f -> f.dedupeResponseHeader("Access-Control-Allow-Origin", "RETAIN_UNIQUE")
+                                       .dedupeResponseHeader("Access-Control-Allow-Credentials", "RETAIN_UNIQUE"))
                         .uri(orderServiceUrl))
-
                 .route("payment-service", r -> r.path("/api/wallets/**")
+                        .filters(f -> f.dedupeResponseHeader("Access-Control-Allow-Origin", "RETAIN_UNIQUE")
+                                       .dedupeResponseHeader("Access-Control-Allow-Credentials", "RETAIN_UNIQUE"))
                         .uri(paymentServiceUrl))
-
                 .route("inventory-service", r -> r.path("/api/inventory/**")
+                        .filters(f -> f.dedupeResponseHeader("Access-Control-Allow-Origin", "RETAIN_UNIQUE")
+                                       .dedupeResponseHeader("Access-Control-Allow-Credentials", "RETAIN_UNIQUE"))
                         .uri(inventoryServiceUrl))
-
                 .route("bpo-service", r -> r.path("/api/bpo/**")
+                        .filters(f -> f.dedupeResponseHeader("Access-Control-Allow-Origin", "RETAIN_UNIQUE")
+                                       .dedupeResponseHeader("Access-Control-Allow-Credentials", "RETAIN_UNIQUE"))
                         .uri(bpoServiceUrl))
-
-                // The engagement-service MUST come before ai-service, because ai-service captures /api/v1/**
+                .route("bpo-websocket", r -> r.path("/ws-support/**")
+                        .filters(f -> f.dedupeResponseHeader("Access-Control-Allow-Origin", "RETAIN_UNIQUE")
+                                       .dedupeResponseHeader("Access-Control-Allow-Credentials", "RETAIN_UNIQUE"))
+                        .uri(bpoServiceUrl))
                 .route("engagement-service", r -> r.path("/api/v1/engagement/**")
+                        .filters(f -> f.dedupeResponseHeader("Access-Control-Allow-Origin", "RETAIN_UNIQUE")
+                                       .dedupeResponseHeader("Access-Control-Allow-Credentials", "RETAIN_UNIQUE"))
                         .uri(engagementServiceUrl))
-
-                // Added the AI Service route (matches FastAPI prefix /api/v1)
                 .route("ai-service", r -> r.path("/api/v1/**")
+                        .filters(f -> f.dedupeResponseHeader("Access-Control-Allow-Origin", "RETAIN_UNIQUE")
+                                       .dedupeResponseHeader("Access-Control-Allow-Credentials", "RETAIN_UNIQUE"))
                         .uri(aiServiceUrl))
                 .build();
     }
 
     @Bean
+    public org.springframework.cloud.gateway.filter.ratelimit.KeyResolver ipKeyResolver() {
+        return exchange -> {
+            java.net.InetSocketAddress address = exchange.getRequest().getRemoteAddress();
+            if (address != null && address.getAddress() != null) {
+                return reactor.core.publisher.Mono.just(address.getAddress().getHostAddress());
+            }
+            return reactor.core.publisher.Mono.just("unknown-ip");
+        };
+    }
+
+    @Bean
     public CorsWebFilter corsWebFilter() {
         CorsConfiguration corsConfig = new CorsConfiguration();
-
         corsConfig.setAllowedOrigins(List.of("http://localhost:3000"));
         corsConfig.setAllowedHeaders(List.of("*"));
         corsConfig.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
