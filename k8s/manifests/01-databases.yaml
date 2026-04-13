@@ -1,0 +1,549 @@
+---
+# Postgres DB - Order
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres-order
+  labels:
+    app: postgres-order
+spec:
+  clusterIP: None
+  ports:
+    - port: 5432
+      targetPort: 5432
+  selector:
+    app: postgres-order
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres-order
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: postgres-order
+  template:
+    metadata:
+      labels:
+        app: postgres-order
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          ports:
+            - containerPort: 5432
+          env:
+            - name: POSTGRES_USER
+              value: "order_user"
+            - name: POSTGRES_PASSWORD
+              value: "order_password"
+            - name: POSTGRES_DB
+              value: "order_db"
+          volumeMounts:
+            - name: pg-order-data
+              mountPath: /var/lib/postgresql/data
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "order_user", "-d", "order_db"]
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 5
+      volumes:
+        - name: pg-order-data
+          emptyDir: {}
+---
+# Postgres DB - Saga
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres-saga
+  labels:
+    app: postgres-saga
+spec:
+  clusterIP: None
+  ports:
+    - port: 5432
+      targetPort: 5432
+  selector:
+    app: postgres-saga
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres-saga
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: postgres-saga
+  template:
+    metadata:
+      labels:
+        app: postgres-saga
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          ports:
+            - containerPort: 5432
+          env:
+            - name: POSTGRES_USER
+              value: "saga_user"
+            - name: POSTGRES_PASSWORD
+              value: "saga_password"
+            - name: POSTGRES_DB
+              value: "saga_db"
+          volumeMounts:
+            - name: pg-saga-data
+              mountPath: /var/lib/postgresql/data
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "saga_user", "-d", "saga_db"]
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 5
+      volumes:
+        - name: pg-saga-data
+          emptyDir: {}
+---
+# Postgres DB - Payment
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres-payment
+  labels:
+    app: postgres-payment
+spec:
+  clusterIP: None
+  ports:
+    - port: 5432
+      targetPort: 5432
+  selector:
+    app: postgres-payment
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres-payment
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: postgres-payment
+  template:
+    metadata:
+      labels:
+        app: postgres-payment
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          ports:
+            - containerPort: 5432
+          env:
+            - name: POSTGRES_USER
+              value: "payment_user"
+            - name: POSTGRES_PASSWORD
+              value: "payment_password"
+            - name: POSTGRES_DB
+              value: "payment_db"
+          volumeMounts:
+            - name: pg-payment-data
+              mountPath: /var/lib/postgresql/data
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "payment_user", "-d", "payment_db"]
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 5
+      volumes:
+        - name: pg-payment-data
+          emptyDir: {}
+---
+# Postgres DB - Auth
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres-auth
+  labels:
+    app: postgres-auth
+spec:
+  clusterIP: None
+  ports:
+    - port: 5432
+      targetPort: 5432
+  selector:
+    app: postgres-auth
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres-auth
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: postgres-auth
+  template:
+    metadata:
+      labels:
+        app: postgres-auth
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          ports:
+            - containerPort: 5432
+          env:
+            - name: POSTGRES_USER
+              value: "auth_user"
+            - name: POSTGRES_PASSWORD
+              value: "auth_password"
+            - name: POSTGRES_DB
+              value: "auth_db"
+          volumeMounts:
+            - name: pg-auth-data
+              mountPath: /var/lib/postgresql/data
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "auth_user", "-d", "auth_db"]
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 5
+      volumes:
+        - name: pg-auth-data
+          emptyDir: {}
+---
+# Postgres DB - User
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres-user
+  labels:
+    app: postgres-user
+spec:
+  clusterIP: None
+  ports:
+    - port: 5432
+      targetPort: 5432
+  selector:
+    app: postgres-user
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres-user
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: postgres-user
+  template:
+    metadata:
+      labels:
+        app: postgres-user
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          ports:
+            - containerPort: 5432
+          env:
+            - name: POSTGRES_USER
+              value: "user_profile_admin"
+            - name: POSTGRES_PASSWORD
+              value: "user_profile_password"
+            - name: POSTGRES_DB
+              value: "user_db"
+          volumeMounts:
+            - name: pg-user-data
+              mountPath: /var/lib/postgresql/data
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "user_profile_admin", "-d", "user_db"]
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 5
+      volumes:
+        - name: pg-user-data
+          emptyDir: {}
+---
+# Postgres DB - Inventory
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres-inventory
+  labels:
+    app: postgres-inventory
+spec:
+  clusterIP: None
+  ports:
+    - port: 5432
+      targetPort: 5432
+  selector:
+    app: postgres-inventory
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres-inventory
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: postgres-inventory
+  template:
+    metadata:
+      labels:
+        app: postgres-inventory
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          ports:
+            - containerPort: 5432
+          env:
+            - name: POSTGRES_USER
+              value: "inventory_admin"
+            - name: POSTGRES_PASSWORD
+              value: "inventory_password"
+            - name: POSTGRES_DB
+              value: "inventory_db"
+          volumeMounts:
+            - name: pg-inventory-data
+              mountPath: /var/lib/postgresql/data
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "inventory_admin", "-d", "inventory_db"]
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 5
+      volumes:
+        - name: pg-inventory-data
+          emptyDir: {}
+---
+# Postgres DB - BPO
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres-bpo
+  labels:
+    app: postgres-bpo
+spec:
+  clusterIP: None
+  ports:
+    - port: 5432
+      targetPort: 5432
+  selector:
+    app: postgres-bpo
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres-bpo
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: postgres-bpo
+  template:
+    metadata:
+      labels:
+        app: postgres-bpo
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          ports:
+            - containerPort: 5432
+          env:
+            - name: POSTGRES_USER
+              value: "bpo_admin"
+            - name: POSTGRES_PASSWORD
+              value: "bpo_password"
+            - name: POSTGRES_DB
+              value: "bpo_db"
+          volumeMounts:
+            - name: pg-bpo-data
+              mountPath: /var/lib/postgresql/data
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "bpo_admin", "-d", "bpo_db"]
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 5
+      volumes:
+        - name: pg-bpo-data
+          emptyDir: {}
+---
+# Postgres DB - AI
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres-ai
+  labels:
+    app: postgres-ai
+spec:
+  clusterIP: None
+  ports:
+    - port: 5432
+      targetPort: 5432
+  selector:
+    app: postgres-ai
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres-ai
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: postgres-ai
+  template:
+    metadata:
+      labels:
+        app: postgres-ai
+    spec:
+      containers:
+        - name: postgres
+          image: pgvector/pgvector:pg16
+          ports:
+            - containerPort: 5432
+          env:
+            - name: POSTGRES_USER
+              value: "ai_admin"
+            - name: POSTGRES_PASSWORD
+              value: "ai_password"
+            - name: POSTGRES_DB
+              value: "ai_db"
+          volumeMounts:
+            - name: pg-ai-data
+              mountPath: /var/lib/postgresql/data
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "ai_admin", "-d", "ai_db"]
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 5
+      volumes:
+        - name: pg-ai-data
+          emptyDir: {}
+---
+# Postgres DB - Engagement
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres-engagement
+  labels:
+    app: postgres-engagement
+spec:
+  clusterIP: None
+  ports:
+    - port: 5432
+      targetPort: 5432
+  selector:
+    app: postgres-engagement
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres-engagement
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: postgres-engagement
+  template:
+    metadata:
+      labels:
+        app: postgres-engagement
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          ports:
+            - containerPort: 5432
+          env:
+            - name: POSTGRES_USER
+              value: "engagement_admin"
+            - name: POSTGRES_PASSWORD
+              value: "engagement_password"
+            - name: POSTGRES_DB
+              value: "engagement_db"
+          volumeMounts:
+            - name: pg-engagement-data
+              mountPath: /var/lib/postgresql/data
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "engagement_admin", "-d", "engagement_db"]
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 5
+      volumes:
+        - name: pg-engagement-data
+          emptyDir: {}
+---
+# ClickHouse DB - Analytics
+apiVersion: v1
+kind: Service
+metadata:
+  name: clickhouse
+  labels:
+    app: clickhouse
+spec:
+  clusterIP: None
+  ports:
+    - name: http
+      port: 8123
+      targetPort: 8123
+    - name: native
+      port: 9000
+      targetPort: 9000
+  selector:
+    app: clickhouse
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: clickhouse
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: clickhouse
+  template:
+    metadata:
+      labels:
+        app: clickhouse
+    spec:
+      containers:
+        - name: clickhouse
+          image: clickhouse/clickhouse-server:latest
+          ports:
+            - containerPort: 8123
+            - containerPort: 9000
+          env:
+            - name: CLICKHOUSE_USER
+              value: "analytics_admin"
+            - name: CLICKHOUSE_PASSWORD
+              value: "analytics_password"
+            - name: CLICKHOUSE_DB
+              value: "analytics_db"
+          volumeMounts:
+            - name: clickhouse-data
+              mountPath: /var/lib/clickhouse
+            - name: clickhouse-logs
+              mountPath: /var/log/clickhouse-server
+          readinessProbe:
+            exec:
+              command: ["clickhouse-client", "--user", "analytics_admin", "--password", "analytics_password", "--query", "SELECT 1"]
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 5
+      volumes:
+        - name: clickhouse-data
+          emptyDir: {}
+        - name: clickhouse-logs
+          emptyDir: {}

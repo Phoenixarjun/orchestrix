@@ -1,0 +1,257 @@
+---
+# Valkey - Product Cache
+apiVersion: v1
+kind: Service
+metadata:
+  name: valkey
+  labels:
+    app: valkey
+spec:
+  clusterIP: None
+  ports:
+    - port: 6379
+      targetPort: 6379
+  selector:
+    app: valkey
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: valkey
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: valkey
+  template:
+    metadata:
+      labels:
+        app: valkey
+    spec:
+      containers:
+        - name: valkey
+          image: valkey/valkey:8.0-alpine
+          ports:
+            - containerPort: 6379
+          args: ["valkey-server", "--appendonly", "yes"]
+          volumeMounts:
+            - name: valkey-product-data
+              mountPath: /data
+      volumes:
+        - name: valkey-product-data
+          emptyDir: {}
+---
+# Valkey - Cart Cache
+apiVersion: v1
+kind: Service
+metadata:
+  name: valkey-cart
+  labels:
+    app: valkey-cart
+spec:
+  clusterIP: None
+  ports:
+    - port: 6379
+      targetPort: 6379
+  selector:
+    app: valkey-cart
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: valkey-cart
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: valkey-cart
+  template:
+    metadata:
+      labels:
+        app: valkey-cart
+    spec:
+      containers:
+        - name: valkey
+          image: valkey/valkey:8.0-alpine
+          ports:
+            - containerPort: 6379
+          args: ["valkey-server", "--appendonly", "yes"]
+          volumeMounts:
+            - name: valkey-cart-data
+              mountPath: /data
+      volumes:
+        - name: valkey-cart-data
+          emptyDir: {}
+---
+# Valkey - Inventory Cache
+apiVersion: v1
+kind: Service
+metadata:
+  name: valkey-inventory
+  labels:
+    app: valkey-inventory
+spec:
+  clusterIP: None
+  ports:
+    - port: 6379
+      targetPort: 6379
+  selector:
+    app: valkey-inventory
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: valkey-inventory
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: valkey-inventory
+  template:
+    metadata:
+      labels:
+        app: valkey-inventory
+    spec:
+      containers:
+        - name: valkey
+          image: valkey/valkey:8.0-alpine
+          ports:
+            - containerPort: 6379
+          args: ["valkey-server", "--appendonly", "yes"]
+          volumeMounts:
+            - name: valkey-inventory-data
+              mountPath: /data
+      volumes:
+        - name: valkey-inventory-data
+          emptyDir: {}
+---
+# Valkey - AI Cache
+apiVersion: v1
+kind: Service
+metadata:
+  name: valkey-ai
+  labels:
+    app: valkey-ai
+spec:
+  clusterIP: None
+  ports:
+    - port: 6379
+      targetPort: 6379
+  selector:
+    app: valkey-ai
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: valkey-ai
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: valkey-ai
+  template:
+    metadata:
+      labels:
+        app: valkey-ai
+    spec:
+      containers:
+        - name: valkey
+          image: valkey/valkey:8.0-alpine
+          ports:
+            - containerPort: 6379
+          args: ["valkey-server", "--appendonly", "yes"]
+          volumeMounts:
+            - name: valkey-ai-data
+              mountPath: /data
+          readinessProbe:
+            exec:
+              command: ["valkey-cli", "ping"]
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 5
+      volumes:
+        - name: valkey-ai-data
+          emptyDir: {}
+---
+# Valkey - Engagement Cache
+apiVersion: v1
+kind: Service
+metadata:
+  name: valkey-engagement
+  labels:
+    app: valkey-engagement
+spec:
+  clusterIP: None
+  ports:
+    - port: 6379
+      targetPort: 6379
+  selector:
+    app: valkey-engagement
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: valkey-engagement
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: valkey-engagement
+  template:
+    metadata:
+      labels:
+        app: valkey-engagement
+    spec:
+      containers:
+        - name: valkey
+          image: valkey/valkey:8.0-alpine
+          ports:
+            - containerPort: 6379
+          args: ["valkey-server", "--appendonly", "yes"]
+          volumeMounts:
+            - name: valkey-engagement-data
+              mountPath: /data
+      volumes:
+        - name: valkey-engagement-data
+          emptyDir: {}
+---
+# RedisInsight
+apiVersion: v1
+kind: Service
+metadata:
+  name: redisinsight
+  labels:
+    app: redisinsight
+spec:
+  clusterIP: None
+  ports:
+    - port: 5540
+      targetPort: 5540
+  selector:
+    app: redisinsight
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redisinsight
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: redisinsight
+  template:
+    metadata:
+      labels:
+        app: redisinsight
+    spec:
+      containers:
+        - name: redisinsight
+          image: redis/redisinsight:latest
+          ports:
+            - containerPort: 5540
+          volumeMounts:
+            - name: redisinsight-data
+              mountPath: /data
+      volumes:
+        - name: redisinsight-data
+          emptyDir: {}
