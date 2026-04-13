@@ -1,3 +1,6 @@
+Here is the corrected and verified `README.md` in Markdown format, incorporating all the fixes you requested (corrected Docker Compose commands, accurate folder structure, MongoDB → Valkey correction, and cleaned-up frontend URLs).
+
+```markdown
 <div align="center">
   <img src="./frontend/orchestrix-web/public/LogoDark.png" width="180" alt="Orchestrix Logo"/>
 
@@ -74,7 +77,7 @@ Every architectural decision in Orchestrix exists to answer one of these questio
 
 ### The Request Lifecycle
 
-```
+```text
 Client → API Gateway (JWT validation, RBAC, rate limiting)
               │
               ├─► Auth / User / BPO Services (Java)
@@ -82,15 +85,15 @@ Client → API Gateway (JWT validation, RBAC, rate limiting)
               ├─► Discovery / Engagement / Analytics (Go — high-throughput reads)
               │
               └─► Order Service → Redpanda → Saga Orchestrator
-                                                    │
-                                         ┌──────────┼──────────┐
-                                         ▼          ▼          ▼
-                                    Inventory   Payment     Notification
-                                    Service     Service     (Kafka event)
-                                         │          │
+                                                  │
+                                         ┌────────┼────────┐
+                                         ▼        ▼        ▼
+                                    Inventory  Payment   Notification
+                                    Service    Service   (Kafka event)
+                                         │        │
                                     (success)  (success / fail)
-                                         │          │
-                                         └────┬─────┘
+                                         │        │
+                                         └────┬───┘
                                               ▼
                                      Saga: COMPLETED or
                                      Saga: COMPENSATING →
@@ -102,10 +105,10 @@ Client → API Gateway (JWT validation, RBAC, rate limiting)
 
 The API Gateway acts as the sole security perimeter for all 12 services.
 
-1. **Sanitize** — strips all incoming `X-User-Id` / `X-User-Role` headers before processing
-2. **Verify** — cryptographically validates the Bearer JWT signature
-3. **Propagate** — injects trusted `X-User-Id` and `X-User-Role` headers downstream
-4. **Result** — internal services never parse a JWT; they blindly trust gateway-injected headers
+1. **Sanitize** — strips all incoming `X-User-Id` / `X-User-Role` headers before processing.
+2. **Verify** — cryptographically validates the Bearer JWT signature.
+3. **Propagate** — injects trusted `X-User-Id` and `X-User-Role` headers downstream.
+4. **Result** — internal services never parse a JWT; they blindly trust gateway-injected headers.
 
 ---
 
@@ -126,7 +129,7 @@ The checkout flow spans Order, Inventory, and Payment services — three isolate
 
 **The Happy Path**
 
-```
+```text
 OrderCreated (PENDING)
     └─► ReserveInventory ──► InventoryReserved
                                   └─► ProcessPayment ──► PaymentSucceeded
@@ -135,14 +138,14 @@ OrderCreated (PENDING)
 
 **The Failure Path (Compensation)**
 
-```
+```text
 OrderCreated (PENDING)
     └─► ReserveInventory ──► InventoryReserved
                                   └─► ProcessPayment ──► PaymentFailed
                                                               └─► COMPENSATING
-                                                                      └─► ReleaseInventory
-                                                                      └─► CancelOrder
-                                                                      └─► CANCELLED ✓
+                                                                    └─► ReleaseInventory
+                                                                    └─► CancelOrder
+                                                                    └─► CANCELLED ✓
 ```
 
 The `saga_instances` table holds the exact state of every transaction. If the Orchestrator crashes mid-saga, the `SagaTimeoutSweeper` detects stuck instances and triggers compensation — no manual intervention required.
@@ -153,7 +156,7 @@ The `saga_instances` table holds the exact state of every transaction. If the Or
 
 Solving the dual-write problem: **how do you atomically write to a database AND publish a Kafka event?**
 
-```
+```text
 ┌─────────────────────────────────────┐
 │  Single PostgreSQL Transaction      │
 │  INSERT orders (status=PENDING)     │
@@ -176,10 +179,10 @@ If the service crashes after the DB commit but before Kafka publish — Debezium
 
 Kafka guarantees at-least-once delivery. Orchestrix implements application-level deduplication at every consumer.
 
-- **Order intake** — frontend-generated UUID checked against Redis before processing
-- **Saga Orchestrator** — `inbox_events` table with PK constraint; duplicate Kafka delivery = silent ignore
-- **Payment Service** — `PaymentDedupStore` in Redis prevents double-charging
-- **AOP `@Idempotent` aspect** — declarative guard on critical service methods via `processed_commands` table
+- **Order intake** — frontend-generated UUID checked against Redis before processing.
+- **Saga Orchestrator** — `inbox_events` table with PK constraint; duplicate Kafka delivery = silent ignore.
+- **Payment Service** — `PaymentDedupStore` in Redis prevents double-charging.
+- **AOP `@Idempotent` aspect** — declarative guard on critical service methods via `processed_commands` table.
 
 ---
 
@@ -199,10 +202,10 @@ When multiple agents attempt to claim the same support ticket simultaneously, a 
 
 ### Backpressure & Resilience
 
-- **Circuit Breakers** (Resilience4j) with HALF-OPEN state probing on payment service calls
-- **Dead Letter Queues** with exponential backoff — malformed messages are isolated, not retried infinitely
-- **Poison Pill Protection** — Kafka consumers wrap `objectMapper.readValue()` in explicit catch blocks; bad messages are dropped and logged, never blocking partition processing
-- **`@Transactional(readOnly = true)`** on all GET operations — 10-15% Hibernate performance improvement
+- **Circuit Breakers** (Resilience4j) with HALF-OPEN state probing on payment service calls.
+- **Dead Letter Queues** with exponential backoff — malformed messages are isolated, not retried infinitely.
+- **Poison Pill Protection** — Kafka consumers wrap `objectMapper.readValue()` in explicit catch blocks; bad messages are dropped and logged, never blocking partition processing.
+- **`@Transactional(readOnly = true)`** on all GET operations — 10-15% Hibernate performance improvement.
 
 ---
 
@@ -212,16 +215,16 @@ When multiple agents attempt to claim the same support ticket simultaneously, a 
 |---------|----------|------|----------------|----------|
 | **API Gateway** | Java | 8000 | Routing, JWT validation, RBAC, rate limiting | — |
 | **Auth Service** | Java | 9001 | JWT issuance, BCrypt hashing, user enumeration protection | PostgreSQL |
-| **User Service** | Java | 9002 | Profile CRUD, JIT provisioning, UUIDv7 PKs | PostgreSQL |
+| **User Service** | Java | 8083 | Profile CRUD, JIT provisioning, UUIDv7 PKs | PostgreSQL |
 | **Order Service** | Java | 9003 | Cart (Redis), checkout initiation, Outbox events | PostgreSQL |
-| **Inventory Service** | Java | 9004 | Stock reservation, concurrent locking, ledger | PostgreSQL |
-| **Payment Service** | Java | 9005 | Wallet management, pessimistic locking, dedup | PostgreSQL |
-| **Saga Orchestrator** | Java | 9006 | State machine, compensation engine, timeout sweeper | PostgreSQL |
+| **Inventory Service** | Java | 9005 | Stock reservation, concurrent locking, ledger | PostgreSQL |
+| **Payment Service** | Java | 9006 | Wallet management, pessimistic locking, dedup | PostgreSQL |
+| **Saga Orchestrator** | Java | 9004 | State machine, compensation engine, timeout sweeper | PostgreSQL |
 | **BPO Service** | Java | 9007 | Ticket allocation, WebSocket chat, audit logging | PostgreSQL |
-| **Discovery Service** | Go | 9008 | Product catalog, fuzzy search, Valkey caching | MongoDB Atlas |
+| **Discovery Service** | Go | 9011 | High-throughput product catalog and search | Valkey (Redis) |
 | **Engagement Service** | Go | 9009 | Likes, comments, reviews — high read throughput | PostgreSQL |
-| **Analytics Service** | Go | 9010 | Kafka event ingestion, Prometheus metrics, ClickHouse OLAP | ClickHouse |
-| **AI Service** | Python | 9011 | Hybrid RAG (BM25 + pgvector), guardrails, Langfuse observability | pgvector |
+| **Analytics Service** | Go | 9010 | Kafka event ingestion, Prometheus metrics | ClickHouse |
+| **AI Service** | Python | 9008 | Hybrid RAG (BM25 + pgvector), guardrails, observability | pgvector |
 
 **Supporting Infrastructure (24 total containers)**
 
@@ -231,7 +234,7 @@ When multiple agents attempt to claim the same support ticket simultaneously, a 
 | Debezium | CDC — WAL tailing to Redpanda |
 | Valkey | Redis-compatible cache + distributed locks |
 | 9× PostgreSQL | One isolated DB per transactional service |
-| MongoDB Atlas | Flexible schema for product catalog |
+| ClickHouse | OLAP reporting for analytics |
 | Prometheus | Metrics collection |
 | Grafana | Dashboards + alerting |
 | Zipkin | Distributed trace visualization |
@@ -261,7 +264,7 @@ The failures were conclusively traced to **host OS socket exhaustion** (`wsarecv
 
 ```bash
 # Reproduce the load test
-python testing/run_suite.py http://api-gateway:8000
+python testing/run_suite.py http://localhost:8000
 ```
 
 ---
@@ -278,7 +281,7 @@ Manually terminate critical pods mid-flight under active user load to validate K
 
 **Result**
 
-```
+```text
 T+0s   → Pods terminated. Health checks begin failing.
 T+3s   → Kubernetes detects failures. Replacement pods scheduled.
 T+8s   → New pods pass readiness probes. NGINX Ingress updates routing tables.
@@ -306,7 +309,7 @@ Testcontainers spins up real PostgreSQL and Redpanda Docker instances during tes
 
 The AI Service provides context-aware customer support using a multi-stage retrieval pipeline.
 
-```
+```text
 User Query
     │
     ├─► BM25 Sparse Retrieval (keyword matching)
@@ -342,14 +345,14 @@ The entire 24-container ecosystem runs locally with a single command.
 ### Prerequisites
 
 ```bash
-docker --version        # 24.0+
+docker --version         # 24.0+
 docker-compose --version # 2.20+
-java --version          # 21+
-go version              # 1.23+
-python --version        # 3.12+
+java --version           # 21+
+go version               # 1.23+
+python --version         # 3.12+
 ```
 
-### Run Locally
+### Run Locally (Docker Compose)
 
 ```bash
 # 1. Clone the repository
@@ -357,63 +360,41 @@ git clone https://github.com/Phoenixarjun/orchestrix.git
 cd orchestrix
 
 # 2. Start infrastructure (databases, cache, message broker)
-docker-compose up -d postgres-user postgres-order postgres-inventory \
-  postgres-payment postgres-saga postgres-auth postgres-user-profile \
-  postgres-bpo postgres-engagement redpanda valkey-cache
+docker-compose -f infra/docker-compose.dev.yaml up -d postgres-user postgres-order \
+  postgres-inventory postgres-payment postgres-saga postgres-auth postgres-bpo \
+  postgres-engagement postgres-ai redpanda valkey clickhouse
 
 # 3. Start microservices
-docker-compose up -d api-gateway auth-service user-service order-service \
-  inventory-service payment-service saga-orchestrator bpo-service \
-  discovery-service engagement-service analytics-service ai-service
+docker-compose -f infra/docker-compose.dev.yaml up -d api-gateway auth-service \
+  user-service order-service inventory-service payment-service saga-orchestrator \
+  bpo-service discovery-service engagement-service analytics-service ai-service
 
 # 4. Start observability stack
-docker-compose up -d prometheus grafana zipkin langfuse
+docker-compose -f infra/docker-compose.dev.yaml up -d prometheus grafana zipkin otel-collector
 
 # 5. Verify all services healthy
-docker-compose ps
+docker-compose -f infra/docker-compose.dev.yaml ps
 
 # 6. Access the platform
-open http://localhost:3000        # Customer storefront
-open http://localhost:3001        # Admin dashboard
-open http://localhost:3002        # BPO agent workspace
+open http://localhost:3000        # Customer Storefront & Dashboards
 open http://localhost:3005        # Grafana (admin/admin)
 open http://localhost:9411        # Zipkin distributed traces
-```
-
-### Key Commands
-
-```bash
-# Tail logs for a specific service
-docker-compose logs -f saga-orchestrator
-
-# Run the full k6 load test suite
-python testing/run_suite.py http://localhost:8000
-
-# Scale order-service for load testing
-docker-compose up -d --scale order-service=3
-
-# Chaos engineering — kill a pod and observe recovery
-docker-compose stop api-gateway
-# Watch Grafana dashboard — observe TTR
-
-# Tear down everything including volumes
-docker-compose down -v
 ```
 
 ### Kubernetes (Kind)
 
 ```bash
-# Create local cluster
-kind create cluster --name orchestrix
+# Create local cluster using the config in the k8s folder
+kind create cluster --config k8s/kind-config.yaml --name orchestrix
 
-# Apply manifests
-kubectl apply -f k8s/
+# Apply all manifests
+kubectl apply -f k8s/manifests/
 
 # Verify deployments
-kubectl get pods -n orchestrix
+kubectl get pods
 
 # Run chaos experiment
-kubectl delete pod -l app=api-gateway -n orchestrix
+kubectl delete pod -l app=api-gateway
 # Observe self-healing in kubectl get pods -w
 ```
 
@@ -421,31 +402,35 @@ kubectl delete pod -l app=api-gateway -n orchestrix
 
 ## 📁 Repository Structure
 
-```
+```text
 orchestrix/
-├── api-gateway/              # Spring Cloud Gateway — edge security
-├── auth-service/             # JWT + BCrypt authentication
-├── user-service/             # Profile management (UUIDv7)
-├── order-service/            # Cart (Redis) + checkout
-├── inventory-service/        # Stock reservation + locking
-├── payment-service/          # Wallet + pessimistic locking
-├── saga-orchestrator/        # Distributed transaction engine
-├── bpo-service/              # WebSocket chat + ticket allocation
-├── discovery-service/        # Go catalog + Valkey caching
-├── engagement-service/       # Go social interactions
-├── analytics-service/        # Go + ClickHouse + Prometheus
-├── ai-service/               # Python FastAPI hybrid RAG
+├── backend/                  # All 12 Microservices
+│   ├── api-gateway/          # Java Spring Cloud Gateway
+│   ├── auth-service/         # Java JWT + BCrypt
+│   ├── user-service/         # Java Profile management
+│   ├── order-service/        # Java Cart & Checkout
+│   ├── inventory-service/    # Java Stock reservation
+│   ├── payment-service/      # Java Wallet & Pessimistic locking
+│   ├── saga-orchestrator/    # Java Distributed transaction engine
+│   ├── bpo-service/          # Java WebSocket chat
+│   ├── discovery-service/    # Go Catalog & Valkey caching
+│   ├── engagement-service/   # Go Social interactions
+│   ├── analytics-service/    # Go ClickHouse & Prometheus
+│   └── ai-service/           # Python Hybrid RAG
 ├── frontend/
-│   ├── orchestrix-web/       # Customer storefront (Next.js 15)
-│   ├── admin-portal/         # Admin dashboard
-│   └── bpo-portal/           # Agent workspace
-├── k8s/                      # Kubernetes manifests
-├── testing/
-│   ├── k6/                   # Load test scripts
-│   └── chaos/                # Chaos engineering scripts
-├── docs/
-│   └── ArchitectureDiagram.png
-└── docker-compose.yml        # Full 24-container local setup
+│   └── orchestrix-web/       # Next.js 15 App (Storefront & Portals)
+├── infra/                    # Infrastructure & Observability
+│   ├── prometheus/
+│   └── docker-compose.dev.yaml
+├── k8s/                      # Kubernetes Configuration
+│   ├── manifests/
+│   └── kind-config.yaml
+├── load-testing/             # SRE Load test reports and results
+├── testing/                  # Automated SRE testing suite
+│   ├── scripts/              # k6 test scripts
+│   └── run_suite.py          # Python test runner
+├── scripts/                  # Utility scripts
+└── docs/                     # Documentation & Architecture Diagrams
 ```
 
 ---
@@ -458,25 +443,10 @@ orchestrix/
 | Event delivery | Outbox + Debezium CDC | Direct Kafka publish | Atomic DB+event write; zero message loss |
 | Exactly-once semantics | Application-level idempotency | Kafka transactions | Transparent failure reasoning; replay safety |
 | Saga pattern | Orchestration | Choreography | Central state visibility; BPO override feasibility |
-| Catalog database | MongoDB | PostgreSQL | Polymorphic product attributes; flexible schema |
+| Catalog database | Valkey (Redis) | Relational DB | In-memory speed for product catalog read-heavy workloads |
 | Catalog service language | Go | Java | 10x lower memory footprint for read-heavy workloads |
 | Workflow engine | Custom Orchestrator | Temporal / Camunda | Demonstrates Saga internals; interview-defensible depth |
 | Rate limiting | Redis token bucket | In-memory | Works across multiple Gateway instances |
-
----
-
-## 📊 System Metrics at a Glance
-
-```
-Services:           12 microservices across Java / Go / Python
-Containers:         24 (including all infrastructure)
-Databases:          9 isolated PostgreSQL instances + MongoDB + pgvector + ClickHouse
-Test Coverage:      >90% across all service ecosystems
-Load Test Peak:     22.6 RPS at 100 concurrent users
-P50 Latency:        343 ms under maximum local load
-Chaos TTR:          15 seconds (zero manual intervention)
-Saga Compensation:  100% success rate on injected payment failures
-```
 
 ---
 
@@ -486,10 +456,10 @@ Saga Compensation:  100% success rate on injected payment failures
 
 [![LinkedIn](https://img.shields.io/badge/LinkedIn-Naresh_B_A-0A66C2?style=flat-square&logo=linkedin&logoColor=white)](https://www.linkedin.com/in/naresh-b-a-1b5331243)
 [![GitHub](https://img.shields.io/badge/GitHub-Phoenixarjun-181717?style=flat-square&logo=github&logoColor=white)](https://github.com/Phoenixarjun)
-[![Medium](https://img.shields.io/badge/Medium-Technical_Writing-000000?style=flat-square&logo=medium&logoColor=white)](https://medium.com/@phoenixarjun007)
 
 ---
 
 <div align="center">
   <sub>Built to understand failure. Designed to recover from it.</sub>
 </div>
+```
