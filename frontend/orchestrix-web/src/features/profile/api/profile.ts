@@ -1,9 +1,7 @@
 // src/features/profile/api/profile.ts
 
 // Must be the full absolute URL to the API Gateway
-import { ENV, getApiGatewayUrl } from '@/lib/config/env';
-
-const API_URL = getApiGatewayUrl();
+const API_URL = process.env.NEXT_PUBLIC_API_GATEWAY_URL ?? 'http://localhost:8000';
 
 // ==========================================
 // TYPES

@@ -1,0 +1,114 @@
+# Orchestrix Performance & Resilience Documentation
+
+---
+
+## Section 1: Performance Benchmarks
+
+| Metric | Value | Status |
+|--------|-------|--------|
+| **Target Load** | [INSERT_RPS] RPS | — |
+| **Success Rate** | [INSERT_%]% | 🟢 PASS if >95% |
+| **Peak RPS** | [INSERT_RPS] req/s | — |
+| **P50 Latency** | [INSERT_P50]ms | 🟢 PASS if <200ms |
+| **P95 Latency** | [INSERT_P95]ms | 🟢 PASS if <500ms |
+| **P99 Latency** | [INSERT_P99]ms | 🟢 PASS if <1000ms |
+
+---
+
+## Section 2: Chaos Engineering Incident Report
+
+### Executive Summary
+On [[DATE]], the Orchestrix platform underwent a controlled chaos engineering exercise to validate Kubernetes pod failure recovery mechanisms. The test involved the intentional termination of critical infrastructure components under active load.
+
+### Test Conditions
+- **Load Profile:** Sustained load at 10 concurrent users
+- **Median Latency:** ~193ms under normal conditions
+- **Test Scope:** Manual termination of `api-gateway` and `postgres-user` pods mid-flight
+
+### Impact on In-Flight Requests
+| Metric | Value |
+|--------|-------|
+| Failed Requests | 49 |
+| Failure Rate | 11.03% |
+| Error Types | `wsarecv: connection closed`, HTTP 500 |
+
+### Detection & Recovery Mechanism
+1. **Failure Detection:** Kubernetes ReplicaSet controller immediately detected pod terminations via failed health checks
+2. **Pod Recreation:** Controller spun up replacement pods automatically
+3. **Traffic Routing:** NGINX Ingress controller dynamically updated routing tables to point to new pod IPs
+
+### Recovery Metrics
+| Metric | Value |
+|--------|-------|
+| Manual Intervention Required | **None** |
+| Time to Full Restoration | ~15 seconds |
+| Post-Recovery Success Rate | 100% |
+
+### Lessons Learned
+- ✅ Self-healing infrastructure functions as designed
+- ✅ Zero downtime target achievable for read-heavy workloads
+- ⚠️ In-flight write requests require retry logic with idempotency keys
+
+---
+
+## Section 3: The Saga Compensation Story
+
+### Scenario: Payment Failure During Checkout
+
+```
+┌─────────────┐     OrderCreatedEvent      ┌─────────────────┐
+│   User      │ ─────────────────────────▶ │  Order Service  │
+│ Checkout    │                           │ (PENDING state) │
+└─────────────┘                           └────────┬────────┘
+                                                  │
+                                                  ▼
+                                         ┌─────────────────┐
+                                         │   Redpanda      │
+                                         │ (Event Broker)  │
+                                         └────────┬────────┘
+                                                  │
+                                                  ▼
+┌─────────────────┐     InventoryReservedEvent  ┌─────────────────┐
+│ Inventory       │ ◀───────────────────────────  │ Inventory       │
+│ Service         │                             │ (Items Reserved)│
+└─────────────────┘                             └─────────────────┘
+```
+
+### Transaction Flow
+
+| Step | Service | Action | Event Published |
+|------|---------|--------|----------------|
+| 1 | Order Service | Creates order in `PENDING` state | `OrderCreatedEvent` |
+| 2 | Inventory Service | Reserves items via Outbox pattern | `InventoryReservedEvent` |
+| 3 | Payment Service | **FAILS** - Insufficient Funds | `PaymentFailedEvent` |
+
+### Compensation (Saga Rollback)
+
+```
+┌─────────────────┐     ReleaseInventoryCommand   ┌─────────────────┐
+│ Saga            │ ─────────────────────────────▶│ Inventory       │
+│ Orchestrator    │                                │ Service         │
+└────────┬────────┘                                │ (Restocks items)│
+         │                                         └─────────────────┘
+         │
+         ▼
+┌─────────────────┐     CancelOrderCommand         ┌─────────────────┐
+│                 │ ─────────────────────────────▶│ Order Service   │
+│                 │                                │ (Order=CANCELLED)│
+└─────────────────┘                                └─────────────────┘
+```
+
+### Eventual Consistency Outcome
+- ✅ User sees **Payment Failure** notification
+- ✅ Inventory **released** and available for other buyers
+- ✅ Order marked **CANCELLED** in database
+- ✅ No orphaned reservations or lost money
+
+### Architectural Pattern
+**Choreographed Saga with Orchestrator** — The Saga Orchestrator (a dedicated service or embedded component) listens for failure events and coordinates compensation across services. Each service implements:
+- **Forward Action:** Process the command, publish success event
+- **Compensation Action:** Listen for rollback commands, undo the operation
+
+---
+
+*Generated for Notion documentation. Update placeholder values with actual k6 test results.*

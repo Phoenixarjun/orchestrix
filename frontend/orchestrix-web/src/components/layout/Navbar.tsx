@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { Search, ShoppingCart, User, Menu, Moon, Sun, LogOut, ShieldCheck, HelpCircle, MessageSquare } from "lucide-react";
+import { Search, ShoppingCart, User, Menu, Moon, Sun, LogOut, ShieldCheck, HelpCircle } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useEffect, useState } from "react";
 import { SearchBar } from "@/components/navigation/SearchBar";
@@ -173,22 +173,6 @@ export function Navbar() {
                     </DropdownMenuItem>
                   </>
                 )}
-                {(user?.role === 'ROLE_BPO' || user?.role === 'BPO') && (
-                  <>
-                    <DropdownMenuSeparator className="my-1" />
-                    <DropdownMenuItem asChild className="p-3 cursor-pointer rounded-md transition-colors hover:bg-brand-primary/10 focus:bg-brand-primary/10">
-                      <Link href="/bpo-dashboard" className="flex items-center justify-between w-full">
-                        <div className="flex items-center">
-                          <MessageSquare className="mr-3 h-4 w-4 text-brand-primary" />
-                          <span className="font-semibold text-brand-primary">BPO Dashboard</span>
-                        </div>
-                        <span className="text-[10px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded bg-brand-primary/15 text-brand-primary">
-                          Agent
-                        </span>
-                      </Link>
-                    </DropdownMenuItem>
-                  </>
-                )}
                 <DropdownMenuSeparator className="my-1" />
                 <DropdownMenuItem onClick={() => {
                   logout();
@@ -240,22 +224,6 @@ export function Navbar() {
                   Admin Panel
                   <span className="ml-auto text-[10px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded bg-brand-accent/15">
                     Admin
-                  </span>
-                </Link>
-              </>
-            )}
-            {isAuthenticated && (user?.role === 'ROLE_BPO' || user?.role === 'BPO') && (
-              <>
-                <div className="border-t border-border pt-2" />
-                <Link
-                  href="/bpo-dashboard"
-                  className="flex items-center gap-2 text-sm font-semibold text-brand-primary transition-colors"
-                  onClick={() => setIsMobileMenuOpen(false)}
-                >
-                  <MessageSquare className="h-4 w-4" />
-                  BPO Dashboard
-                  <span className="ml-auto text-[10px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded bg-brand-primary/15">
-                    Agent
                   </span>
                 </Link>
               </>

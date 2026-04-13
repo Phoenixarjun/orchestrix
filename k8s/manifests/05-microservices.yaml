@@ -1,0 +1,679 @@
+---
+# AI Service (Python FastAPI)
+apiVersion: v1
+kind: Service
+metadata:
+  name: ai-service
+  labels:
+    app: ai-service
+spec:
+  clusterIP: None
+  ports:
+    - port: 9008
+      targetPort: 9008
+  selector:
+    app: ai-service
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ai-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ai-service
+  template:
+    metadata:
+      labels:
+        app: ai-service
+    spec:
+      containers:
+        - name: ai-service
+          image: infra-ai-service:latest
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 9008
+          envFrom:
+            - secretRef:
+                name: ai-secrets
+          env:
+            - name: DATABASE_URL
+              value: "postgresql+asyncpg://ai_admin:ai_password@postgres-ai:5432/ai_db"
+            - name: REDIS_URL
+              value: "redis://valkey-ai:6379/0"
+            - name: KAFKA_BROKER_URL
+              value: "redpanda:29092"
+            - name: OTEL_COLLECTOR_ENDPOINT
+              value: "http://otel-collector:4318"
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 9008
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 5
+---
+# Discovery Service (Go)
+apiVersion: v1
+kind: Service
+metadata:
+  name: discovery-service
+  labels:
+    app: discovery-service
+spec:
+  clusterIP: None
+  ports:
+    - port: 9011
+      targetPort: 9011
+  selector:
+    app: discovery-service
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: discovery-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: discovery-service
+  template:
+    metadata:
+      labels:
+        app: discovery-service
+    spec:
+      containers:
+        - name: discovery-service
+          image: infra-discovery-service:latest
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 9011
+          envFrom:
+            - secretRef:
+                name: discovery-secrets
+          env:
+            - name: PORT
+              value: "9011"
+            - name: REDIS_HOST
+              value: "valkey-ai"
+            - name: REDIS_PORT
+              value: "6379"
+            - name: KAFKA_BROKER
+              value: "redpanda:29092"
+            - name: ZIPKIN_ENDPOINT
+              value: "http://zipkin:9411/api/v2/spans"
+---
+# Engagement Service (Go)
+apiVersion: v1
+kind: Service
+metadata:
+  name: engagement-service
+  labels:
+    app: engagement-service
+spec:
+  clusterIP: None
+  ports:
+    - port: 9009
+      targetPort: 9009
+  selector:
+    app: engagement-service
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: engagement-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: engagement-service
+  template:
+    metadata:
+      labels:
+        app: engagement-service
+    spec:
+      containers:
+        - name: engagement-service
+          image: infra-engagement-service:latest
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 9009
+          env:
+            - name: PORT
+              value: "9009"
+            - name: DB_HOST
+              value: "postgres-engagement"
+            - name: DB_USER
+              value: "engagement_admin"
+            - name: DB_PASSWORD
+              value: "engagement_password"
+            - name: DB_NAME
+              value: "engagement_db"
+            - name: DB_PORT
+              value: "5432"
+            - name: REDIS_ADDR
+              value: "valkey-engagement:6379"
+            - name: KAFKA_BROKERS
+              value: "redpanda:29092"
+            - name: ZIPKIN_ENDPOINT
+              value: "http://zipkin:9411/api/v2/spans"
+---
+# Analytics Service (Go)
+apiVersion: v1
+kind: Service
+metadata:
+  name: analytics-service
+  labels:
+    app: analytics-service
+spec:
+  clusterIP: None
+  ports:
+    - port: 9010
+      targetPort: 9010
+  selector:
+    app: analytics-service
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: analytics-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: analytics-service
+  template:
+    metadata:
+      labels:
+        app: analytics-service
+    spec:
+      containers:
+        - name: analytics-service
+          image: infra-analytics-service:latest
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 9010
+          env:
+            - name: METRICS_PORT
+              value: "9010"
+            - name: CLICKHOUSE_ADDR
+              value: "clickhouse:9000"
+            - name: CLICKHOUSE_USER
+              value: "analytics_admin"
+            - name: CLICKHOUSE_PASSWORD
+              value: "analytics_password"
+            - name: CLICKHOUSE_DB
+              value: "analytics_db"
+            - name: KAFKA_BROKER
+              value: "redpanda:29092"
+            - name: ZIPKIN_ENDPOINT
+              value: "http://zipkin:9411/api/v2/spans"
+---
+# API Gateway (Java 21)
+apiVersion: v1
+kind: Service
+metadata:
+  name: api-gateway
+  labels:
+    app: api-gateway
+spec:
+  clusterIP: None
+  ports:
+    - port: 8000
+      targetPort: 8000
+  selector:
+    app: api-gateway
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api-gateway
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: api-gateway
+  template:
+    metadata:
+      labels:
+        app: api-gateway
+    spec:
+      containers:
+        - name: api-gateway
+          image: infra-api-gateway:latest
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 8000
+          env:
+            - name: SPRING_DATA_REDIS_HOST
+              value: "valkey-ai"
+            - name: SPRING_DATA_REDIS_PORT
+              value: "6379"
+            - name: SERVICES_AUTH_URL
+              value: "http://auth-service.default.svc.cluster.local:9001"
+            - name: SERVICES_USER_URL
+              value: "http://user-service.default.svc.cluster.local:8083"
+            - name: SERVICES_CATALOG_URL
+              value: "http://discovery-service.default.svc.cluster.local:9011"
+            - name: SERVICES_ORDER_URL
+              value: "http://order-service.default.svc.cluster.local:9003"
+            - name: SERVICES_PAYMENT_URL
+              value: "http://payment-service.default.svc.cluster.local:9006"
+            - name: SERVICES_INVENTORY_URL
+              value: "http://inventory-service.default.svc.cluster.local:9005"
+            - name: SERVICES_BPO_URL
+              value: "http://bpo-service.default.svc.cluster.local:9007"
+            - name: SERVICES_AI_URL
+              value: "http://ai-service.default.svc.cluster.local:9008"
+            - name: SERVICES_ENGAGEMENT_URL
+              value: "http://engagement-service.default.svc.cluster.local:9009"
+            - name: MANAGEMENT_ZIPKIN_TRACING_ENDPOINT
+              value: "http://zipkin.default.svc.cluster.local:9411/api/v2/spans"
+            - name: MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE
+              value: "health,prometheus,info,env"
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8000
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 10
+---
+# Auth Service (Java 21)
+apiVersion: v1
+kind: Service
+metadata:
+  name: auth-service
+  labels:
+    app: auth-service
+spec:
+  clusterIP: None
+  ports:
+    - port: 9001
+      targetPort: 9001
+  selector:
+    app: auth-service
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: auth-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: auth-service
+  template:
+    metadata:
+      labels:
+        app: auth-service
+    spec:
+      containers:
+        - name: auth-service
+          image: infra-auth-service:latest
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 9001
+          env:
+            - name: SPRING_JPA_HIBERNATE_DDL_AUTO
+              value: "update"
+            - name: SPRING_DATASOURCE_URL
+              value: "jdbc:postgresql://postgres-auth:5432/auth_db"
+            - name: SPRING_DATASOURCE_USERNAME
+              value: "auth_user"
+            - name: SPRING_DATASOURCE_PASSWORD
+              value: "auth_password"
+            - name: MANAGEMENT_ZIPKIN_TRACING_ENDPOINT
+              value: "http://zipkin:9411/api/v2/spans"
+---
+# User Service (Java 21)
+apiVersion: v1
+kind: Service
+metadata:
+  name: user-service
+  labels:
+    app: user-service
+spec:
+  clusterIP: None
+  ports:
+    - port: 8083
+      targetPort: 8083
+  selector:
+    app: user-service
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: user-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: user-service
+  template:
+    metadata:
+      labels:
+        app: user-service
+    spec:
+      containers:
+        - name: user-service
+          image: infra-user-service:latest
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 8083
+          env:
+            - name: SPRING_JPA_HIBERNATE_DDL_AUTO
+              value: "update"
+            - name: SPRING_DATASOURCE_URL
+              value: "jdbc:postgresql://postgres-user:5432/user_db"
+            - name: SPRING_DATASOURCE_USERNAME
+              value: "user_profile_admin"
+            - name: SPRING_DATASOURCE_PASSWORD
+              value: "user_profile_password"
+            - name: MANAGEMENT_ZIPKIN_TRACING_ENDPOINT
+              value: "http://zipkin:9411/api/v2/spans"
+---
+# Saga Orchestrator (Java 21)
+apiVersion: v1
+kind: Service
+metadata:
+  name: saga-orchestrator
+  labels:
+    app: saga-orchestrator
+spec:
+  clusterIP: None
+  ports:
+    - port: 9004
+      targetPort: 9004
+  selector:
+    app: saga-orchestrator
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: saga-orchestrator
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: saga-orchestrator
+  template:
+    metadata:
+      labels:
+        app: saga-orchestrator
+    spec:
+      containers:
+        - name: saga-orchestrator
+          image: infra-saga-orchestrator:latest
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 9004
+          env:
+            - name: SPRING_JPA_HIBERNATE_DDL_AUTO
+              value: "update"
+            - name: SPRING_DATASOURCE_URL
+              value: "jdbc:postgresql://postgres-saga:5432/saga_db"
+            - name: SPRING_DATASOURCE_USERNAME
+              value: "saga_user"
+            - name: SPRING_DATASOURCE_PASSWORD
+              value: "saga_password"
+            - name: SPRING_KAFKA_BOOTSTRAP_SERVERS
+              value: "redpanda:29092"
+            - name: MANAGEMENT_ZIPKIN_TRACING_ENDPOINT
+              value: "http://zipkin:9411/api/v2/spans"
+---
+# Payment Service (Java 21)
+apiVersion: v1
+kind: Service
+metadata:
+  name: payment-service
+  labels:
+    app: payment-service
+spec:
+  clusterIP: None
+  ports:
+    - port: 9006
+      targetPort: 9006
+  selector:
+    app: payment-service
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: payment-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: payment-service
+  template:
+    metadata:
+      labels:
+        app: payment-service
+    spec:
+      containers:
+        - name: payment-service
+          image: infra-payment-service:latest
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 9006
+          env:
+            - name: SPRING_JPA_HIBERNATE_DDL_AUTO
+              value: "update"
+            - name: SPRING_DATASOURCE_URL
+              value: "jdbc:postgresql://postgres-payment:5432/payment_db"
+            - name: SPRING_DATASOURCE_USERNAME
+              value: "payment_user"
+            - name: SPRING_DATASOURCE_PASSWORD
+              value: "payment_password"
+            - name: SPRING_KAFKA_BOOTSTRAP_SERVERS
+              value: "redpanda:29092"
+            - name: MANAGEMENT_ZIPKIN_TRACING_ENDPOINT
+              value: "http://zipkin:9411/api/v2/spans"
+---
+# Order Service (Java 21)
+apiVersion: v1
+kind: Service
+metadata:
+  name: order-service
+  labels:
+    app: order-service
+spec:
+  clusterIP: None
+  ports:
+    - port: 9003
+      targetPort: 9003
+  selector:
+    app: order-service
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: order-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: order-service
+  template:
+    metadata:
+      labels:
+        app: order-service
+    spec:
+      containers:
+        - name: order-service
+          image: infra-order-service:latest
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 9003
+          env:
+            - name: SPRING_JPA_HIBERNATE_DDL_AUTO
+              value: "update"
+            - name: DB_HOST
+              value: "postgres-order"
+            - name: SPRING_DATASOURCE_URL
+              value: "jdbc:postgresql://postgres-order:5432/order_db"
+            - name: SPRING_DATASOURCE_USERNAME
+              value: "order_user"
+            - name: SPRING_DATASOURCE_PASSWORD
+              value: "order_password"
+            - name: REDIS_HOST
+              value: "valkey-cart"
+            - name: REDIS_PORT
+              value: "6379"
+            - name: SPRING_KAFKA_BOOTSTRAP_SERVERS
+              value: "redpanda:29092"
+            - name: MANAGEMENT_ZIPKIN_TRACING_ENDPOINT
+              value: "http://zipkin:9411/api/v2/spans"
+---
+# Inventory Service (Java 21)
+apiVersion: v1
+kind: Service
+metadata:
+  name: inventory-service
+  labels:
+    app: inventory-service
+spec:
+  clusterIP: None
+  ports:
+    - port: 9005
+      targetPort: 9005
+  selector:
+    app: inventory-service
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: inventory-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: inventory-service
+  template:
+    metadata:
+      labels:
+        app: inventory-service
+    spec:
+      containers:
+        - name: inventory-service
+          image: infra-inventory-service:latest
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 9005
+          env:
+            - name: SPRING_JPA_HIBERNATE_DDL_AUTO
+              value: "update"
+            - name: SPRING_DATASOURCE_URL
+              value: "jdbc:postgresql://postgres-inventory:5432/inventory_db"
+            - name: SPRING_DATASOURCE_USERNAME
+              value: "inventory_admin"
+            - name: SPRING_DATASOURCE_PASSWORD
+              value: "inventory_password"
+            - name: SPRING_DATA_REDIS_HOST
+              value: "valkey-inventory"
+            - name: SPRING_DATA_REDIS_PORT
+              value: "6379"
+            - name: SPRING_KAFKA_BOOTSTRAP_SERVERS
+              value: "redpanda:29092"
+            - name: MANAGEMENT_ZIPKIN_TRACING_ENDPOINT
+              value: "http://zipkin:9411/api/v2/spans"
+---
+# BPO Service (Java 21)
+apiVersion: v1
+kind: Service
+metadata:
+  name: bpo-service
+  labels:
+    app: bpo-service
+spec:
+  clusterIP: None
+  ports:
+    - port: 9007
+      targetPort: 9007
+  selector:
+    app: bpo-service
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bpo-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: bpo-service
+  template:
+    metadata:
+      labels:
+        app: bpo-service
+    spec:
+      containers:
+        - name: bpo-service
+          image: infra-bpo-service:latest
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 9007
+          env:
+            - name: SPRING_JPA_HIBERNATE_DDL_AUTO
+              value: "update"
+            - name: SPRING_DATASOURCE_URL
+              value: "jdbc:postgresql://postgres-bpo:5432/bpo_db"
+            - name: SPRING_DATASOURCE_USERNAME
+              value: "bpo_admin"
+            - name: SPRING_DATASOURCE_PASSWORD
+              value: "bpo_password"
+            - name: REDIS_HOST
+              value: "valkey-ai"
+            - name: REDIS_PORT
+              value: "6379"
+            - name: SPRING_KAFKA_BOOTSTRAP_SERVERS
+              value: "redpanda:29092"
+            - name: MANAGEMENT_ZIPKIN_TRACING_ENDPOINT
+              value: "http://zipkin:9411/api/v2/spans"
+---
+# Frontend (Next.js)
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+  labels:
+    app: frontend
+spec:
+  clusterIP: None
+  ports:
+    - port: 3000
+      targetPort: 3000
+  selector:
+    app: frontend
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: frontend
+  template:
+    metadata:
+      labels:
+        app: frontend
+    spec:
+      containers:
+        - name: frontend
+          image: infra-frontend:latest
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 3000
+          env:
+            - name: PORT
+              value: "3000"
+            - name: HOSTNAME
+              value: "0.0.0.0"
+            - name: NEXT_PUBLIC_API_GATEWAY_URL
+              value: "http://localhost/api"
+            - name: API_GATEWAY_INTERNAL_URL
+              value: "http://api-gateway:8000"

@@ -1,0 +1,94 @@
+---
+# Redpanda Broker
+apiVersion: v1
+kind: Service
+metadata:
+  name: redpanda
+  labels:
+    app: redpanda
+spec:
+  clusterIP: None
+  ports:
+    - port: 29092
+      targetPort: 29092
+      name: internal
+    - port: 9092
+      targetPort: 9092
+      name: external
+    - port: 8081
+      targetPort: 8081
+      name: admin
+    - port: 8082
+      targetPort: 8082
+      name: schema-registry
+  selector:
+    app: redpanda
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redpanda
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: redpanda
+  template:
+    metadata:
+      labels:
+        app: redpanda
+    spec:
+      containers:
+        - name: redpanda
+          image: docker.redpanda.com/redpandadata/redpanda:latest
+          ports:
+            - containerPort: 29092
+            - containerPort: 9092
+            - containerPort: 8081
+            - containerPort: 8082
+          args:
+            - redpanda
+            - start
+            - --mode dev-container
+            - --smp 1
+            - --memory 1G
+            - --kafka-addr internal://0.0.0.0:29092,external://0.0.0.0:9092
+            - --advertise-kafka-addr internal://redpanda:29092,external://localhost:9092
+---
+# Redpanda Console
+apiVersion: v1
+kind: Service
+metadata:
+  name: redpanda-console
+  labels:
+    app: redpanda-console
+spec:
+  clusterIP: None
+  ports:
+    - port: 8080
+      targetPort: 8080
+  selector:
+    app: redpanda-console
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redpanda-console
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: redpanda-console
+  template:
+    metadata:
+      labels:
+        app: redpanda-console
+    spec:
+      containers:
+        - name: redpanda-console
+          image: docker.redpanda.com/redpandadata/console:latest
+          ports:
+            - containerPort: 8080
+          env:
+            - name: KAFKA_BROKERS
+              value: "redpanda:29092"
