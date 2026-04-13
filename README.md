@@ -1,6 +1,3 @@
-Here is the corrected and verified `README.md` in Markdown format, incorporating all the fixes you requested (corrected Docker Compose commands, accurate folder structure, MongoDB → Valkey correction, and cleaned-up frontend URLs).
-
-```markdown
 <div align="center">
   <img src="./frontend/orchestrix-web/public/LogoDark.png" width="180" alt="Orchestrix Logo"/>
 
@@ -462,4 +459,3 @@ orchestrix/
 <div align="center">
   <sub>Built to understand failure. Designed to recover from it.</sub>
 </div>
-```
