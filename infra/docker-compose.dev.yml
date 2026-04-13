@@ -369,6 +369,7 @@ services:
   # 12. AI Service (Python FastAPI)
   # ----------------------------------------
   ai-service:
+    image: naresh2374/orchestrix-ai-service:latest
     build:
       context: ../backend/ai-service
       dockerfile: Dockerfile
@@ -403,6 +404,7 @@ services:
   # 13. Discovery Service (Go)
   # ----------------------------------------
   discovery-service:
+    image: naresh2374/orchestrix-discovery-service:latest
     build:
       context: ../backend/discovery-service
       dockerfile: Dockerfile
@@ -427,6 +429,7 @@ services:
   # 14. Engagement Service (Go)
   # ----------------------------------------
   engagement-service:
+    image: naresh2374/orchestrix-engagement-service:latest
     build:
       context: ../backend/engagement-service
       dockerfile: Dockerfile
@@ -456,6 +459,7 @@ services:
   # 15. Analytics Service (Go)
   # ----------------------------------------
   analytics-service:
+    image: naresh2374/orchestrix-analytics-service:latest
     build:
       context: ../backend/analytics-service
       dockerfile: Dockerfile
@@ -481,6 +485,7 @@ services:
   # 16. API Gateway (Java 21)
   # ----------------------------------------
   api-gateway:
+    image: naresh2374/orchestrix-api-gateway:latest
     build:
       context: ../backend/api-gateway
       dockerfile: Dockerfile
@@ -516,6 +521,7 @@ services:
   # 17. Auth Service (Java 25)
   # ----------------------------------------
   auth-service:
+    image: naresh2374/orchestrix-auth-service:latest
     build:
       context: ../backend/auth-service
       dockerfile: Dockerfile
@@ -536,6 +542,7 @@ services:
   # 18. User Service (Java 21)
   # ----------------------------------------
   user-service:
+    image: naresh2374/orchestrix-user-service:latest
     build:
       context: ../backend/user-service
       dockerfile: Dockerfile
@@ -556,6 +563,7 @@ services:
   # 19. Saga Orchestrator (Java 21)
   # ----------------------------------------
   saga-orchestrator:
+    image: naresh2374/orchestrix-saga-orchestrator:latest
     build:
       context: ../backend/saga-orchestrator
       dockerfile: Dockerfile
@@ -579,6 +587,7 @@ services:
   # 20. Payment Service (Java 21)
   # ----------------------------------------
   payment-service:
+    image: naresh2374/orchestrix-payment-service:latest
     build:
       context: ../backend/payment-service
       dockerfile: Dockerfile
@@ -602,6 +611,7 @@ services:
   # 21. Order Service (Java 21)
   # ----------------------------------------
   order-service:
+    image: naresh2374/orchestrix-order-service:latest
     build:
       context: ../backend/order-service
       dockerfile: Dockerfile
@@ -630,6 +640,7 @@ services:
   # 22. Inventory Service (Java 21)
   # ----------------------------------------
   inventory-service:
+    image: naresh2374/orchestrix-inventory-service:latest
     build:
       context: ../backend/inventory-service
       dockerfile: Dockerfile
@@ -657,6 +668,7 @@ services:
   # 23. BPO Service (Java 21)
   # ----------------------------------------
   bpo-service:
+    image: naresh2374/orchestrix-bpo-service:latest
     build:
       context: ../backend/bpo-service
       dockerfile: Dockerfile
@@ -684,6 +696,7 @@ services:
   # 24. Frontend (Next.js 16 - pnpm)
   # ----------------------------------------
   frontend:
+    image: naresh2374/orchestrix-frontend:latest
     build:
       context: ../frontend/orchestrix-web
       dockerfile: Dockerfile
