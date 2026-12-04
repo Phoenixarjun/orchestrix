@@ -51,7 +51,8 @@ spec:
             failureThreshold: 5
       volumes:
         - name: pg-order-data
-          emptyDir: {}
+          persistentVolumeClaim:
+            claimName: postgres-order-pvc
 ---
 # Postgres DB - Saga
 apiVersion: v1
@@ -105,7 +106,8 @@ spec:
             failureThreshold: 5
       volumes:
         - name: pg-saga-data
-          emptyDir: {}
+          persistentVolumeClaim:
+            claimName: postgres-saga-pvc
 ---
 # Postgres DB - Payment
 apiVersion: v1
@@ -159,7 +161,8 @@ spec:
             failureThreshold: 5
       volumes:
         - name: pg-payment-data
-          emptyDir: {}
+          persistentVolumeClaim:
+            claimName: postgres-payment-pvc
 ---
 # Postgres DB - Auth
 apiVersion: v1
@@ -213,7 +216,8 @@ spec:
             failureThreshold: 5
       volumes:
         - name: pg-auth-data
-          emptyDir: {}
+          persistentVolumeClaim:
+            claimName: postgres-auth-pvc
 ---
 # Postgres DB - User
 apiVersion: v1
@@ -267,7 +271,8 @@ spec:
             failureThreshold: 5
       volumes:
         - name: pg-user-data
-          emptyDir: {}
+          persistentVolumeClaim:
+            claimName: postgres-user-pvc
 ---
 # Postgres DB - Inventory
 apiVersion: v1
@@ -321,7 +326,8 @@ spec:
             failureThreshold: 5
       volumes:
         - name: pg-inventory-data
-          emptyDir: {}
+          persistentVolumeClaim:
+            claimName: postgres-inventory-pvc
 ---
 # Postgres DB - BPO
 apiVersion: v1
@@ -375,7 +381,8 @@ spec:
             failureThreshold: 5
       volumes:
         - name: pg-bpo-data
-          emptyDir: {}
+          persistentVolumeClaim:
+            claimName: postgres-bpo-pvc
 ---
 # Postgres DB - AI
 apiVersion: v1
@@ -429,7 +436,8 @@ spec:
             failureThreshold: 5
       volumes:
         - name: pg-ai-data
-          emptyDir: {}
+          persistentVolumeClaim:
+            claimName: postgres-ai-pvc
 ---
 # Postgres DB - Engagement
 apiVersion: v1
@@ -483,7 +491,8 @@ spec:
             failureThreshold: 5
       volumes:
         - name: pg-engagement-data
-          emptyDir: {}
+          persistentVolumeClaim:
+            claimName: postgres-engagement-pvc
 ---
 # ClickHouse DB - Analytics
 apiVersion: v1
@@ -544,6 +553,7 @@ spec:
             failureThreshold: 5
       volumes:
         - name: clickhouse-data
-          emptyDir: {}
+          persistentVolumeClaim:
+            claimName: clickhouse-data-pvc
         - name: clickhouse-logs
           emptyDir: {}

@@ -84,7 +84,7 @@ class OutboxRelayWorkerTest {
     }
 
     @Test
-    @DisplayName("should handle Kafka send failure and break the loop")
+    @DisplayName("should isolate failing aggregate and still relay unrelated aggregate events")
     void shouldHandleKafkaSendFailure() throws Exception {
         OutboxEvent event1 = OutboxEvent.builder()
                 .id("event-1")
@@ -92,6 +92,15 @@ class OutboxRelayWorkerTest {
                 .aggregateType("payment-events")
                 .eventType("PAYMENT_SUCCESS")
                 .payload("{\"orderId\":\"order-1\",\"success\":true}")
+                .processed(false)
+                .build();
+
+        OutboxEvent event1FollowUp = OutboxEvent.builder()
+                .id("event-1b")
+                .aggregateId("order-1")
+                .aggregateType("payment-events")
+                .eventType("PAYMENT_REFUNDED")
+                .payload("{\"orderId\":\"order-1\",\"success\":false}")
                 .processed(false)
                 .build();
 
@@ -104,18 +113,22 @@ class OutboxRelayWorkerTest {
                 .processed(false)
                 .build();
 
-        when(outboxEventRepository.findUnprocessedEventsForUpdate()).thenReturn(List.of(event1, event2));
-        
+        when(outboxEventRepository.findUnprocessedEventsForUpdate()).thenReturn(List.of(event1, event1FollowUp, event2));
+
         CompletableFuture<SendResult<String, String>> failedFuture = new CompletableFuture<>();
         failedFuture.completeExceptionally(new RuntimeException("Kafka broker unavailable"));
-        
+        CompletableFuture<SendResult<String, String>> okFuture = CompletableFuture.completedFuture(mock(SendResult.class));
+
         when(kafkaTemplate.send(any(ProducerRecord.class)))
-                .thenReturn(failedFuture);
+                .thenReturn(failedFuture)
+                .thenReturn(okFuture);
 
         relayWorker.relayEvents();
 
-        verify(kafkaTemplate, times(1)).send(any(ProducerRecord.class));
-        verify(outboxEventRepository, never()).save(any(OutboxEvent.class));
+        verify(kafkaTemplate, times(2)).send(any(ProducerRecord.class));
+        assertThat(event1.isProcessed()).isFalse();
+        assertThat(event1FollowUp.isProcessed()).isFalse();
+        assertThat(event2.isProcessed()).isTrue();
     }
 
     @Test

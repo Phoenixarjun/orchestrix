@@ -38,6 +38,12 @@ public class OutboxEvent {
     @Builder.Default
     private Boolean processed = false;
 
+    @Builder.Default
+    private Integer retryCount = 0;
+
+    @Builder.Default
+    private Boolean failed = false;
+
     @PrePersist
     public void prePersist() {
         if (this.createdAt == null) {
@@ -45,6 +51,12 @@ public class OutboxEvent {
         }
         if (this.processed == null) {
             this.processed = false;
+        }
+        if (this.retryCount == null) {
+            this.retryCount = 0;
+        }
+        if (this.failed == null) {
+            this.failed = false;
         }
     }
 }

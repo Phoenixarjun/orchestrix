@@ -123,7 +123,7 @@ class BpoOutboxRelayWorkerTest {
     }
 
     @Test
-    void relayEvents_whenFirstEventFails_shouldNotProcessSecondEvent() {
+    void relayEvents_whenFirstEventFails_shouldSkipSameAggregateAndRelayDifferentAggregate() {
         OutboxEvent event1 = OutboxEvent.builder()
                 .id(1L)
                 .aggregateId("ORD-11111")
@@ -133,8 +133,17 @@ class BpoOutboxRelayWorkerTest {
                 .processed(false)
                 .build();
 
-        OutboxEvent event2 = OutboxEvent.builder()
+        OutboxEvent event1FollowUp = OutboxEvent.builder()
                 .id(2L)
+                .aggregateId("ORD-11111")
+                .aggregateType("manual-override-commands")
+                .eventType("FORCE_REFUND")
+                .payload("{\"orderId\":\"ORD-11111\"}")
+                .processed(false)
+                .build();
+
+        OutboxEvent event2 = OutboxEvent.builder()
+                .id(3L)
                 .aggregateId("ORD-22222")
                 .aggregateType("manual-override-commands")
                 .eventType("FORCE_REFUND")
@@ -143,15 +152,16 @@ class BpoOutboxRelayWorkerTest {
                 .build();
 
         when(outboxEventRepository.findUnprocessedEventsForUpdate())
-                .thenReturn(List.of(event1, event2));
-        
+                .thenReturn(List.of(event1, event1FollowUp, event2));
+
         when(kafkaTemplate.send(any(org.apache.kafka.clients.producer.ProducerRecord.class)))
-                .thenThrow(new RuntimeException("Kafka error"));
+                .thenThrow(new RuntimeException("Kafka error"))
+                .thenReturn(CompletableFuture.completedFuture(null));
 
         assertDoesNotThrow(() -> bpoOutboxRelayWorker.relayEvents());
 
-        verify(kafkaTemplate, times(1)).send(any(org.apache.kafka.clients.producer.ProducerRecord.class));
-        verify(outboxEventRepository, never()).save(any(OutboxEvent.class));
+        verify(kafkaTemplate, times(2)).send(any(org.apache.kafka.clients.producer.ProducerRecord.class));
+        verify(outboxEventRepository, times(1)).save(argThat(e -> e.getAggregateId().equals("ORD-22222") && e.getProcessed()));
     }
 
     @Test

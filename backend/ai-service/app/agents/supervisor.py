@@ -6,7 +6,7 @@ from app.agents.state import AgentState
 
 # 1. Configure DSPy to use the LLMFactory
 # We route through our FAANG-grade factory which handles LiteLLM prefixes
-nvidia_router = LLMFactory.get_model("nvidia", "meta/llama3-8b-instruct")
+nvidia_router = LLMFactory.get_model("nvidia", "nvidia/nemotron-3.5-bolt-e4b")
 dspy.settings.configure(lm=nvidia_router)
 
 # 2. Define the DSPy Signature
@@ -56,7 +56,7 @@ async def supervisor_node(state: AgentState) -> dict:
     final_route = raw_route if raw_route in valid_routes else "FINISH"
     
     # Extract the active LLM model string from DSPy settings
-    active_model = getattr(dspy.settings.lm, "kwargs", {}).get("model", "nvidia_nim/meta/llama3-8b-instruct")
+    active_model = getattr(dspy.settings.lm, "kwargs", {}).get("model", "nvidia_nim/nvidia/nemotron-3.5-bolt-e4b")
     
     return {
         "next_agent": final_route,

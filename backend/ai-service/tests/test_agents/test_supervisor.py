@@ -172,3 +172,17 @@ class TestSupervisorRouter:
 
         sp.supervisor_module = original
         assert "routed_model" in result
+
+    @pytest.mark.asyncio
+    async def test_sg_009_finish_node_returns_assistant_message_instead_of_echo(self):
+        from app.agents.graph import finish_node, router_edge
+        from langchain_core.messages import AIMessage, HumanMessage
+
+        assert router_edge({"next_agent": "FINISH"}) == "finish_node"
+
+        result = await finish_node(
+            AgentState(messages=[HumanMessage(content="hello")], next_agent="FINISH", sender="supervisor")
+        )
+        assert len(result["messages"]) == 1
+        assert isinstance(result["messages"][0], AIMessage)
+        assert result["messages"][0].content != "hello"

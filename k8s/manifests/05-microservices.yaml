@@ -7,7 +7,6 @@ metadata:
   labels:
     app: ai-service
 spec:
-  clusterIP: None
   ports:
     - port: 9008
       targetPort: 9008
@@ -53,6 +52,20 @@ spec:
             periodSeconds: 10
             timeoutSeconds: 5
             failureThreshold: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 9008
+            initialDelaySeconds: 20
+            periodSeconds: 20
+            timeoutSeconds: 5
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+            limits:
+              cpu: "500m"
+              memory: "1Gi"
 ---
 # Discovery Service (Go)
 apiVersion: v1
@@ -62,7 +75,6 @@ metadata:
   labels:
     app: discovery-service
 spec:
-  clusterIP: None
   ports:
     - port: 9011
       targetPort: 9011
@@ -112,7 +124,6 @@ metadata:
   labels:
     app: engagement-service
 spec:
-  clusterIP: None
   ports:
     - port: 9009
       targetPort: 9009
@@ -167,7 +178,6 @@ metadata:
   labels:
     app: analytics-service
 spec:
-  clusterIP: None
   ports:
     - port: 9010
       targetPort: 9010
@@ -218,7 +228,6 @@ metadata:
   labels:
     app: api-gateway
 spec:
-  clusterIP: None
   ports:
     - port: 8000
       targetPort: 8000
@@ -279,6 +288,20 @@ spec:
             periodSeconds: 10
             timeoutSeconds: 5
             failureThreshold: 10
+          livenessProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8000
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            timeoutSeconds: 5
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+            limits:
+              cpu: "500m"
+              memory: "768Mi"
 ---
 # Auth Service (Java 21)
 apiVersion: v1
@@ -288,7 +311,6 @@ metadata:
   labels:
     app: auth-service
 spec:
-  clusterIP: None
   ports:
     - port: 9001
       targetPort: 9001
@@ -335,7 +357,6 @@ metadata:
   labels:
     app: user-service
 spec:
-  clusterIP: None
   ports:
     - port: 8083
       targetPort: 8083
@@ -382,7 +403,6 @@ metadata:
   labels:
     app: saga-orchestrator
 spec:
-  clusterIP: None
   ports:
     - port: 9004
       targetPort: 9004
@@ -431,7 +451,6 @@ metadata:
   labels:
     app: payment-service
 spec:
-  clusterIP: None
   ports:
     - port: 9006
       targetPort: 9006
@@ -480,7 +499,6 @@ metadata:
   labels:
     app: order-service
 spec:
-  clusterIP: None
   ports:
     - port: 9003
       targetPort: 9003
@@ -535,7 +553,6 @@ metadata:
   labels:
     app: inventory-service
 spec:
-  clusterIP: None
   ports:
     - port: 9005
       targetPort: 9005
@@ -588,7 +605,6 @@ metadata:
   labels:
     app: bpo-service
 spec:
-  clusterIP: None
   ports:
     - port: 9007
       targetPort: 9007
@@ -641,7 +657,6 @@ metadata:
   labels:
     app: frontend
 spec:
-  clusterIP: None
   ports:
     - port: 3000
       targetPort: 3000
