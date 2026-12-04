@@ -19,6 +19,7 @@ import java.math.BigDecimal;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -198,6 +199,58 @@ class OrderControllerTest {
                             .header("X-Idempotency-Key", IDEMPOTENCY_KEY)
                             .content("{\"addressId\":\"addr-456\"}"))
                     .andExpect(status().is5xxServerError());
+        }
+    }
+
+    @Nested
+    @DisplayName("GET /api/orders")
+    class OrderHistory {
+
+        @Test
+        @DisplayName("should return 401 when X-User-Id header is missing")
+        void shouldReturn401WhenUserIdMissing() throws Exception {
+            mockMvc.perform(get("/api/orders"))
+                    .andExpect(status().isUnauthorized());
+        }
+
+        @Test
+        @DisplayName("should return customer orders")
+        void shouldReturnCustomerOrders() throws Exception {
+            Order order = Order.builder()
+                    .id("order-uuid-100")
+                    .customerId(USER_ID)
+                    .idempotencyKey(IDEMPOTENCY_KEY)
+                    .totalAmount(new BigDecimal("120.00"))
+                    .status(OrderStatus.CONFIRMED)
+                    .build();
+
+            when(orderService.getOrdersForCustomer(USER_ID)).thenReturn(java.util.List.of(order));
+
+            mockMvc.perform(get("/api/orders").header("X-User-Id", USER_ID))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$[0].id").value("order-uuid-100"))
+                    .andExpect(jsonPath("$[0].status").value("CONFIRMED"));
+        }
+
+        @Test
+        @DisplayName("should return single order by ID for owner")
+        void shouldReturnOrderById() throws Exception {
+            Order order = Order.builder()
+                    .id("order-uuid-101")
+                    .customerId(USER_ID)
+                    .idempotencyKey(IDEMPOTENCY_KEY)
+                    .totalAmount(new BigDecimal("50.00"))
+                    .status(OrderStatus.CREATED)
+                    .build();
+
+            when(orderService.getOrderById("order-uuid-101", USER_ID, "ROLE_CUSTOMER"))
+                    .thenReturn(order);
+
+            mockMvc.perform(get("/api/orders/order-uuid-101")
+                            .header("X-User-Id", USER_ID)
+                            .header("X-User-Role", "ROLE_CUSTOMER"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.id").value("order-uuid-101"));
         }
     }
 }

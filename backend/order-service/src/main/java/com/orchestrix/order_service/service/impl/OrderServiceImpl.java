@@ -166,4 +166,24 @@ public class OrderServiceImpl implements OrderService {
         log.info("[SAGA-TRACE-{}] [ORDER_SVC] | action=\"update_order_status\" entity=\"Order\" entity_id=\"{}\" status=\"SUCCESS\" message=\"Status changed to {}. Reason: {}\"",
                 traceId, orderId, newStatus, reason);
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Order> getOrdersForCustomer(String customerId) {
+        return orderRepository.findByCustomerIdWithItems(customerId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Order getOrderById(String orderId, String requesterId, String requesterRole) {
+        Order order = orderRepository.findByIdWithItems(orderId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found: " + orderId));
+
+        boolean isPrivileged = "ROLE_ADMIN".equals(requesterRole) || "ROLE_BPO".equals(requesterRole);
+        if (!isPrivileged && !order.getCustomerId().equals(requesterId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Access denied to order: " + orderId);
+        }
+
+        return order;
+    }
 }

@@ -1,5 +1,6 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { useAuthHydration } from '@/features/auth/store/authStore';
+import { getApiGatewayUrl } from '@/lib/config/env';
 import { ChatMessage, SSEChunkPayload } from '../types';
 
 export function useChatStream() {
@@ -63,7 +64,8 @@ export function useChatStream() {
     setMessages((prev) => [...prev, assistantPlaceholder]);
 
     try {
-      const response = await fetch('http://127.0.0.1:9008/api/v1/chat/stream', {
+      const gatewayUrl = getApiGatewayUrl();
+      const response = await fetch(`${gatewayUrl}/api/v1/chat/stream`, {
         method: 'POST',
         headers,
         body: JSON.stringify(payload),
@@ -139,7 +141,7 @@ export function useChatStream() {
           }
         }
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Chat Stream Error:", err);
       // Append an error indicator
       setErrorHeader("Network error. Could not reach the Orchestrator.");

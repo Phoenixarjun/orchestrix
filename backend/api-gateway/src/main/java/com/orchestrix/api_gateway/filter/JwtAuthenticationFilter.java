@@ -123,12 +123,17 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
                     return mutatedExchange.getResponse().setComplete();
                 }
 
-                // Rule C: BPO / Support strict lockdown
                 if (path.startsWith("/api/bpo")) {
-                    // Customers can only access their own tickets
-                    boolean isCustomerAllowed = (path.equals("/api/bpo/tickets") && method == HttpMethod.POST) 
-                                             || path.startsWith("/api/bpo/tickets/me");
-                    
+                    boolean isAgentOnlyPath = path.startsWith("/api/bpo/tickets/queue")
+                            || path.startsWith("/api/bpo/tickets/claim")
+                            || path.startsWith("/api/bpo/tickets/history")
+                            || path.endsWith("/resolve");
+                    boolean isCustomerAllowed = !isAgentOnlyPath && (
+                            (path.equals("/api/bpo/tickets") && method == HttpMethod.POST)
+                                    || path.startsWith("/api/bpo/tickets/me")
+                                    || (path.startsWith("/api/bpo/tickets/") && method == HttpMethod.GET)
+                    );
+
                     if (!isCustomerAllowed && !"ROLE_BPO".equals(role)) {
                         log.warn("RBAC: User {} ({}) attempted to access BPO endpoint: {}", userId, role, path);
                         mutatedExchange.getResponse().setStatusCode(HttpStatus.FORBIDDEN);
