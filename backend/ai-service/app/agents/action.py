@@ -54,13 +54,13 @@ async def tool_node(state: AgentState) -> dict:
     except json.JSONDecodeError:
         payload = {} # Failsafe
         
-    # 2. Execute the corresponding Python tool
+    auth_token = state.get("auth_token") or None
     if action_name == "get_order_status":
-        system_response = await SystemAPI.get_order_status(payload, state["user_id"], state["role"])
+        system_response = await SystemAPI.get_order_status(payload, state["user_id"], state["role"], auth_token)
     elif action_name == "escalate_ticket":
-        system_response = await SystemAPI.escalate_ticket(payload, state["user_id"], state["role"])
+        system_response = await SystemAPI.escalate_ticket(payload, state["user_id"], state["role"], auth_token)
     elif action_name == "summarize_ticket":
-        system_response = await SystemAPI.summarize_ticket(payload, state["user_id"], state["role"])
+        system_response = await SystemAPI.summarize_ticket(payload, state["user_id"], state["role"], auth_token)
     elif action_name == "generate_product_from_image":
         system_response = await SystemAPI.generate_product_from_image(payload, state["user_id"], state["role"])
     else:

@@ -244,14 +244,14 @@ class TestSystemAPI:
         mock_response.status_code = 200
         mock_response.json.return_value = {"ticket_id": "TKT-001", "content": "Test"}
         mock_client.get = AsyncMock(return_value=mock_response)
-
-        with patch("app.tools.system_api.httpx.AsyncClient") as mock_client_class:
-            mock_client_class.return_value = mock_client
+        mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+        mock_client.__aexit__ = AsyncMock(return_value=None)
 
         mock_litellm.side_effect = Exception("LLM error")
 
         payload = {"ticket_id": "TKT-001"}
-        result = await SystemAPI.summarize_ticket(payload, "user-123", "ROLE_BPO")
+        with patch("app.tools.system_api.httpx.AsyncClient", return_value=mock_client):
+            result = await SystemAPI.summarize_ticket(payload, "user-123", "ROLE_BPO")
 
         assert "error" in result.lower()
 
