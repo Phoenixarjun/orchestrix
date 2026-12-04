@@ -7,9 +7,22 @@ AGENT.md
 backend/AGENT.md
 frontend/AGENT.md
 
-# Environment files
-infra/.env
-infra/.env.local
+# Environment files (never commit real secrets)
+.env
+.env.*
+*.env
+*.env.*
+**/.env
+**/.env.*
+!**/.env.example
+!.env.example
+
+# Binaries and compiled executables
+*.exe
+*.dll
+*.so
+*.dylib
+backend/discovery-service/main.exe
 
 # IDE
 .idea/

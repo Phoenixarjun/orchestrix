@@ -47,6 +47,13 @@ export const orderHandlers = [
     }
     return HttpResponse.json({ message: 'Wallet not found' }, { status: 404 });
   }),
+  http.get('/api/orders', ({ request }) => {
+    const authHeader = request.headers.get('Authorization');
+    if (authHeader?.startsWith('Bearer ')) {
+      return HttpResponse.json([mockOrder], { status: 200 });
+    }
+    return HttpResponse.json({ message: 'Unauthorized' }, { status: 401 });
+  }),
   http.post('/api/orders/checkout', async ({ request }) => {
     await delay(200);
     const body = (await request.json()) as { addressId?: string };

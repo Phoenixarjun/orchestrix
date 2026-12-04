@@ -174,3 +174,55 @@ class TestCatalogEventHandler:
             await CatalogEventHandler.process_product_event(raw_event, mock_db)
         except Exception:
             pass
+
+    @pytest.mark.asyncio
+    @patch("app.services.event_handler.embeddings")
+    async def test_ce_009_discovery_flat_camelcase_product_created(self, mock_embeddings):
+        mock_embeddings.embed_query = MagicMock(return_value=[0.2] * 1024)
+
+        mock_db_session = AsyncMock()
+        mock_db_session.execute = AsyncMock()
+        mock_db_session.commit = AsyncMock()
+        mock_db_session.add = MagicMock()
+
+        raw_event = json.dumps(
+            {
+                "eventId": "evt-123",
+                "eventType": "PRODUCT_CREATED",
+                "productId": "674f1234567890abcdef1234",
+                "name": "Sony WH-1000XM5",
+                "description": "Noise cancelling headphones",
+                "brand": "Sony",
+                "category": "Audio",
+                "price": 349.99,
+                "inStock": True,
+                "imageUrl": "https://example.com/xm5.jpg",
+            }
+        )
+
+        await CatalogEventHandler.process_product_event(raw_event, mock_db_session)
+
+        mock_db_session.add.assert_called_once()
+        added_record = mock_db_session.add.call_args[0][0]
+        assert added_record.product_id == "674f1234567890abcdef1234"
+        assert added_record.metadata_blob["brand"] == "Sony"
+        mock_db_session.commit.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_ce_010_discovery_flat_camelcase_product_deleted(self):
+        mock_db_session = AsyncMock()
+        mock_db_session.execute = AsyncMock()
+        mock_db_session.commit = AsyncMock()
+
+        raw_event = json.dumps(
+            {
+                "eventId": "evt-124",
+                "eventType": "PRODUCT_DELETED",
+                "productId": "674f1234567890abcdef1234",
+            }
+        )
+
+        await CatalogEventHandler.process_product_event(raw_event, mock_db_session)
+
+        mock_db_session.execute.assert_called_once()
+        mock_db_session.commit.assert_called_once()

@@ -72,8 +72,8 @@ class OutboxRelayWorkerTest {
         }
 
         @Test
-        @DisplayName("should catch exception and break loop when Kafka send fails")
-        void shouldCatchExceptionAndBreakOnSendFailure() {
+        @DisplayName("should isolate failing aggregate and still relay other aggregates")
+        void shouldIsolateFailingAggregateAndRelayOthers() {
             OutboxEvent event1 = OutboxEvent.builder()
                     .id("event-001")
                     .aggregateId("order-123")
@@ -83,11 +83,20 @@ class OutboxRelayWorkerTest {
                     .processed(false)
                     .build();
 
+            OutboxEvent event1FollowUp = OutboxEvent.builder()
+                    .id("event-001b")
+                    .aggregateId("order-123")
+                    .aggregateType("ORDER")
+                    .eventType("ORDER_UPDATED")
+                    .payload("{\"orderId\":\"order-123\"}")
+                    .processed(false)
+                    .build();
+
             OutboxEvent event2 = OutboxEvent.builder()
                     .id("event-002")
                     .aggregateId("order-456")
                     .aggregateType("ORDER")
-                    .eventType("ORDER_UPDATED")
+                    .eventType("ORDER_CREATED")
                     .payload("{\"orderId\":\"order-456\"}")
                     .processed(false)
                     .build();
@@ -95,12 +104,18 @@ class OutboxRelayWorkerTest {
             CompletableFuture<SendResult<String, String>> failingFuture = new CompletableFuture<>();
             failingFuture.completeExceptionally(new RuntimeException("Kafka broker unavailable"));
 
-            when(outboxEventRepository.findUnprocessedEventsForUpdate()).thenReturn(List.of(event1, event2));
-            when(kafkaTemplate.send(any(ProducerRecord.class))).thenReturn(failingFuture);
+            @SuppressWarnings("unchecked")
+            SendResult<String, String> sendResult = mock(SendResult.class);
+            CompletableFuture<SendResult<String, String>> okFuture = CompletableFuture.completedFuture(sendResult);
+
+            when(outboxEventRepository.findUnprocessedEventsForUpdate()).thenReturn(List.of(event1, event1FollowUp, event2));
+            when(kafkaTemplate.send(any(ProducerRecord.class)))
+                    .thenReturn(failingFuture)
+                    .thenReturn(okFuture);
 
             outboxRelayWorker.relayEvents();
 
-            verify(kafkaTemplate).send(any(ProducerRecord.class));
+            verify(kafkaTemplate, times(2)).send(any(ProducerRecord.class));
         }
     }
 }

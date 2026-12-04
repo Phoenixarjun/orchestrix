@@ -1,0 +1,50 @@
+name: Python AI Service CI
+
+on:
+  push:
+    branches: [ "main", "dev" ]
+    paths:
+      - 'backend/ai-service/**'
+  pull_request:
+    branches: [ "main", "dev" ]
+    paths:
+      - 'backend/ai-service/**'
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./backend/ai-service
+
+    steps:
+    - name: Checkout Code
+      uses: actions/checkout@v4
+
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+
+    - name: Install uv
+      uses: astral-sh/setup-uv@v5
+
+    - name: Install Dependencies
+      run: uv sync
+
+    - name: Run Pytest
+      env:
+        GROQ_API_KEY: test-groq-key
+        OPENROUTER_API_KEY: test-openrouter-key
+        NVIDIA_API_KEY: test-nvidia-key
+        LANGFUSE_PUBLIC_KEY: test-langfuse-public
+        LANGFUSE_SECRET_KEY: test-langfuse-secret
+        LANGFUSE_HOST: http://localhost:3000
+        GATEWAY_URL: http://localhost:8000
+        DISCOVERY_API_URL: http://localhost:9011/api/products
+        DATABASE_URL: postgresql+asyncpg://test:test@localhost:5432/test
+        REDIS_URL: redis://localhost:6379
+        KAFKA_BROKER_URL: localhost:9092
+        KAFKA_CATALOG_TOPIC: product-events
+        KAFKA_CONSUMER_GROUP: ai-group
+      run: uv run pytest

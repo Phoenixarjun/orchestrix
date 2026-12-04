@@ -52,7 +52,7 @@ export function LoginForm() {
 
       const redirectMap: Record<string, string> = {
         ROLE_ADMIN: '/admin-dashboard/products',
-        ROLE_BPO: '/bpo/dashboard',
+        ROLE_BPO: '/bpo-dashboard',
         ROLE_CUSTOMER: '/',
       };
       const normalizedRole = result.role?.toUpperCase() ?? 'ROLE_CUSTOMER';

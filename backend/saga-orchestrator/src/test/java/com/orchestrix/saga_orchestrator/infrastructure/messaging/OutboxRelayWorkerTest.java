@@ -73,12 +73,20 @@ class OutboxRelayWorkerTest {
     }
 
     @Test
-    void relayEvents_WhenKafkaSendFails_StopsProcessing() throws Exception {
+    void relayEvents_WhenKafkaSendFails_SkipsSameAggregateAndRelaysOthers() throws Exception {
         OutboxEvent event1 = OutboxEvent.builder()
                 .id("evt-1")
                 .aggregateId("order-123")
                 .aggregateType("inventory-commands")
                 .eventType("RESERVE_INVENTORY")
+                .payload("{\"orderId\":\"order-123\"}")
+                .processed(false)
+                .build();
+        OutboxEvent event1FollowUp = OutboxEvent.builder()
+                .id("evt-1b")
+                .aggregateId("order-123")
+                .aggregateType("payment-commands")
+                .eventType("PROCESS_PAYMENT")
                 .payload("{\"orderId\":\"order-123\"}")
                 .processed(false)
                 .build();
@@ -91,14 +99,16 @@ class OutboxRelayWorkerTest {
                 .processed(false)
                 .build();
 
-        when(outboxEventRepository.findUnprocessedEventsForUpdate()).thenReturn(List.of(event1, event2));
+        when(outboxEventRepository.findUnprocessedEventsForUpdate()).thenReturn(List.of(event1, event1FollowUp, event2));
         when(kafkaTemplate.send(any(ProducerRecord.class)))
-                .thenThrow(new RuntimeException("Kafka broker unavailable"));
+                .thenThrow(new RuntimeException("Kafka broker unavailable"))
+                .thenReturn(CompletableFuture.completedFuture(null));
 
         outboxRelayWorker.relayEvents();
 
-        verify(kafkaTemplate, times(1)).send(any(ProducerRecord.class));
+        verify(kafkaTemplate, times(2)).send(any(ProducerRecord.class));
         assertFalse(event1.isProcessed());
-        assertFalse(event2.isProcessed());
+        assertFalse(event1FollowUp.isProcessed());
+        assertTrue(event2.isProcessed());
     }
 }

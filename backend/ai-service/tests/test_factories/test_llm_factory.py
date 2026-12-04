@@ -59,7 +59,7 @@ class TestEmbeddingFactory:
 
             mock_nvidia.assert_called_once()
             call_kwargs = mock_nvidia.call_args.kwargs
-            assert "nv-embedqa-e5-v5" in call_kwargs.get("model", "")
+            assert "nvidia/nemotron-3.5-embed-1b" in call_kwargs.get("model", "")
             assert "truncate" in call_kwargs
             assert call_kwargs.get("truncate") == "END"
 

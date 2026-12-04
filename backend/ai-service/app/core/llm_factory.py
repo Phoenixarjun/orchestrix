@@ -48,12 +48,15 @@ class EmbeddingFactory:
     """
     
     @staticmethod
-    def get_embeddings(provider: str = "nvidia", model_name: str = "nvidia/nv-embedqa-e5-v5"):
+    def get_embeddings(provider: str = "nvidia", model_name: str = "nvidia/nemotron-3.5-embed-1b"):
         if provider.lower() == "nvidia":
-            return NVIDIAEmbeddings(
-                model=model_name,
-                nvidia_api_key=settings.NVIDIA_API_KEY,
-                truncate="END"
-            )
+            kwargs = {
+                "model": model_name,
+                "nvidia_api_key": settings.NVIDIA_API_KEY,
+                "truncate": "END",
+            }
+            if model_name == "nvidia/nemotron-3.5-embed-1b":
+                kwargs["dimensions"] = 1024
+            return NVIDIAEmbeddings(**kwargs)
         else:
             raise ValueError(f"Unsupported Embedding provider: {provider}")

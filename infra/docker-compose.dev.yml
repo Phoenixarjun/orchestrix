@@ -180,18 +180,6 @@ services:
       retries: 5
 
   # ----------------------------------------
-  # 5.a In-Memory Cache (Valkey - Product Service)
-  # ----------------------------------------
-  valkey:
-    image: valkey/valkey:8.0-alpine
-    container_name: orchestrix-valkey-product
-    ports:
-      - "6379:6379"
-    volumes:
-      - valkey_product_data:/data
-    command: ["valkey-server", "--appendonly", "yes"]
-
-  # ----------------------------------------
   # 5.b In-Memory Cache (Valkey - Order/Cart Service)
   # ----------------------------------------
   valkey-cart:
@@ -382,6 +370,7 @@ services:
       - DATABASE_URL=postgresql+asyncpg://ai_admin:ai_password@postgres-ai:5432/ai_db
       - REDIS_URL=redis://valkey-ai:6379/0
       - KAFKA_BROKER_URL=redpanda:29092
+      - DISCOVERY_API_URL=${DISCOVERY_API_URL:-http://discovery-service:9011/api/products}
       - OTEL_COLLECTOR_ENDPOINT=${OTEL_COLLECTOR_URL}
     depends_on:
       postgres-ai:
@@ -725,7 +714,6 @@ volumes:
   pg_engagement_data:
   valkey_engagement_data:
   valkey_ai_data:
-  valkey_product_data:
   valkey_cart_data:
   valkey_inventory_data:
   redpanda_data:

@@ -47,15 +47,12 @@ export function ResolutionForm({
   const {
     register,
     handleSubmit,
-    watch,
     reset,
     formState: { errors, isDirty },
   } = useForm<ResolutionFormData>({
     resolver: zodResolver(resolutionSchema),
     defaultValues: resolutionFormDataDefault,
   });
-
-  const issueRefund = watch('issueRefund') ?? false;
 
   const handleFormSubmit = async (data: ResolutionFormData) => {
     const logs = activeTicket?.interactionLogs || [];
@@ -127,48 +124,37 @@ export function ResolutionForm({
         </p>
       </div>
 
-      {/* Refund Option */}
       {hasOrder && (
-        <div className="rounded-lg border border-border bg-muted/30 p-4 space-y-3">
+        <div className="rounded-lg border border-border bg-muted/30 p-4 space-y-3 opacity-75">
           <div className="flex items-start gap-3">
             <Checkbox
               id="issueRefund"
-              {...register('issueRefund')}
+              disabled
+              checked={false}
               className="mt-0.5"
             />
             <div className="space-y-1">
-              <label htmlFor="issueRefund" className="text-sm font-medium text-foreground cursor-pointer">
-                Issue Refund to Customer
+              <label htmlFor="issueRefund" className="text-sm font-medium text-muted-foreground">
+                Issue Refund to Customer (Temporarily Unavailable)
               </label>
               <p className="text-xs text-muted-foreground">
-                This will trigger a refund through the Saga Orchestrator. The refund will be processed within 3-5 business days.
+                Automated post-purchase refunds are disabled pending wallet credit workflow support. Resolve the ticket and handle refund approvals manually.
               </p>
             </div>
           </div>
-          {issueRefund && (
-            <div className="rounded-md border border-amber-500/20 bg-amber-500/10 p-3">
-              <p className="text-xs text-amber-600 dark:text-amber-400">
-                <strong>Warning:</strong> Issuing a refund is irreversible. The amount will be returned to the customer's original payment method.
-              </p>
-            </div>
-          )}
         </div>
       )}
 
-      {/* Submit Button */}
       <Button
         type="submit"
         className="w-full"
         disabled={isSubmitting || !isDirty}
-        variant={issueRefund ? 'destructive' : 'default'}
       >
         {isSubmitting ? (
           <>
             <Loader2 className="mr-2 h-4 w-4 animate-spin" />
             Processing...
           </>
-        ) : issueRefund ? (
-          'Resolve & Issue Refund'
         ) : (
           'Resolve Ticket'
         )}

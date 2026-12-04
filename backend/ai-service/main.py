@@ -3,7 +3,7 @@ import os
 from opentelemetry import trace, propagate
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
-from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter
+from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from opentelemetry.sdk.resources import Resource, SERVICE_NAME
 from opentelemetry.propagators.b3 import B3MultiFormat
@@ -15,6 +15,7 @@ from app.core.config import settings
 from app.api.chat import router as chat_router
 from app.api.admin import router as admin_router
 from app.core.kafka import kafka_service
+from init_db import setup_database
 
 
 def setup_otel_tracing(app: FastAPI):
@@ -23,22 +24,27 @@ def setup_otel_tracing(app: FastAPI):
         trace.set_tracer_provider(
             TracerProvider(resource=Resource.create({SERVICE_NAME: "ai-service"}))
         )
-        otel_exporter = OTLPSpanExporter(endpoint=otel_endpoint, insecure=True)
+        traces_url = otel_endpoint.rstrip("/")
+        if not traces_url.endswith("/v1/traces"):
+            traces_url = f"{traces_url}/v1/traces"
+        otel_exporter = OTLPSpanExporter(endpoint=traces_url)
         trace.get_tracer_provider().add_span_processor(
             BatchSpanProcessor(otel_exporter)
         )
         trace_propagator = B3MultiFormat()
         propagate.set_global_textmap(trace_propagator)
         FastAPIInstrumentor.instrument_app(app)
-        print(f"[OTel] Tracing initialized - exporting to {otel_endpoint}")
+        print(f"[OTel] Tracing initialized - exporting to {traces_url}")
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Startup: Boot the Kafka Consumer
+    try:
+        await setup_database()
+    except Exception as exc:
+        print(f"[DB] Startup schema initialization skipped or failed: {exc}")
     await kafka_service.start()
     yield
-    # Shutdown: Stop the Kafka Consumer gracefully
     await kafka_service.stop()
 
 

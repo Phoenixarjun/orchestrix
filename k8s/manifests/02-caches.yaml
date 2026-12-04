@@ -79,9 +79,16 @@ spec:
           volumeMounts:
             - name: valkey-cart-data
               mountPath: /data
+          readinessProbe:
+            exec:
+              command: ["valkey-cli", "ping"]
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 5
       volumes:
         - name: valkey-cart-data
-          emptyDir: {}
+          persistentVolumeClaim:
+            claimName: valkey-cart-pvc
 ---
 # Valkey - Inventory Cache
 apiVersion: v1
@@ -121,6 +128,12 @@ spec:
           volumeMounts:
             - name: valkey-inventory-data
               mountPath: /data
+          readinessProbe:
+            exec:
+              command: ["valkey-cli", "ping"]
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 5
       volumes:
         - name: valkey-inventory-data
           emptyDir: {}
@@ -211,6 +224,12 @@ spec:
           volumeMounts:
             - name: valkey-engagement-data
               mountPath: /data
+          readinessProbe:
+            exec:
+              command: ["valkey-cli", "ping"]
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 5
       volumes:
         - name: valkey-engagement-data
           emptyDir: {}

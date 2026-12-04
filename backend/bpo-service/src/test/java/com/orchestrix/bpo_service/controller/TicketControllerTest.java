@@ -103,10 +103,51 @@ class TicketControllerTest {
 
         when(ticketService.getTicketById(ticketId)).thenReturn(Optional.of(ticket));
 
-        mockMvc.perform(get("/api/bpo/tickets/{ticketId}", ticketId))
+        mockMvc.perform(get("/api/bpo/tickets/{ticketId}", ticketId)
+                        .header("X-User-Id", "customer-001")
+                        .header("X-User-Role", "ROLE_CUSTOMER"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(ticketId.toString()))
                 .andExpect(jsonPath("$.customerId").value("customer-001"));
+    }
+
+    @Test
+    void getTicketById_forDifferentCustomer_shouldReturn403() throws Exception {
+        UUID ticketId = UUID.randomUUID();
+        SupportTicket ticket = SupportTicket.builder()
+                .id(ticketId)
+                .customerId("customer-001")
+                .orderId("ORD-12345")
+                .category(TicketCategory.ORDER_INQUIRY)
+                .status(TicketStatus.NEW)
+                .description("Test")
+                .createdAt(Instant.now())
+                .build();
+
+        when(ticketService.getTicketById(ticketId)).thenReturn(Optional.of(ticket));
+
+        mockMvc.perform(get("/api/bpo/tickets/{ticketId}", ticketId)
+                        .header("X-User-Id", "customer-999")
+                        .header("X-User-Role", "ROLE_CUSTOMER"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void resolveTicket_withIssueRefundTrue_shouldReturn501() throws Exception {
+        UUID ticketId = UUID.randomUUID();
+        String requestBody = """
+                {
+                    "resolutionNote": "Refund requested",
+                    "issueRefund": true
+                }
+                """;
+
+        mockMvc.perform(post("/api/bpo/tickets/{ticketId}/resolve", ticketId)
+                        .header("X-User-Id", "agent-001")
+                        .header("X-User-Role", "ROLE_BPO")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestBody))
+                .andExpect(status().isNotImplemented());
     }
 
     @Test
@@ -192,7 +233,8 @@ class TicketControllerTest {
 
         when(ticketService.getTicketById(ticketId)).thenReturn(Optional.empty());
 
-        mockMvc.perform(get("/api/bpo/tickets/{ticketId}", ticketId))
+        mockMvc.perform(get("/api/bpo/tickets/{ticketId}", ticketId)
+                        .header("X-User-Id", "customer-001"))
                 .andExpect(status().isNotFound());
     }
 
@@ -210,7 +252,8 @@ class TicketControllerTest {
 
     @Test
     void getTicketById_withInvalidUuid_shouldReturn400() throws Exception {
-        mockMvc.perform(get("/api/bpo/tickets/invalid-uuid"))
+        mockMvc.perform(get("/api/bpo/tickets/invalid-uuid")
+                        .header("X-User-Id", "customer-001"))
                 .andExpect(status().isBadRequest());
     }
 
@@ -404,13 +447,15 @@ class TicketControllerTest {
 
     @Test
     void getTicketById_withMalformedUuid_shouldReturn400() throws Exception {
-        mockMvc.perform(get("/api/bpo/tickets/12345"))
+        mockMvc.perform(get("/api/bpo/tickets/12345")
+                        .header("X-User-Id", "customer-001"))
                 .andExpect(status().isBadRequest());
     }
 
     @Test
     void getTicketById_withNonNumericUuid_shouldReturn400() throws Exception {
-        mockMvc.perform(get("/api/bpo/tickets/not-a-uuid-at-all"))
+        mockMvc.perform(get("/api/bpo/tickets/not-a-uuid-at-all")
+                        .header("X-User-Id", "customer-001"))
                 .andExpect(status().isBadRequest());
     }
 
