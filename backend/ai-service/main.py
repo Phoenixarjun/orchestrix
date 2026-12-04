@@ -15,6 +15,7 @@ from app.core.config import settings
 from app.api.chat import router as chat_router
 from app.api.admin import router as admin_router
 from app.core.kafka import kafka_service
+from init_db import setup_database
 
 
 def setup_otel_tracing(app: FastAPI):
@@ -35,10 +36,12 @@ def setup_otel_tracing(app: FastAPI):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Startup: Boot the Kafka Consumer
+    try:
+        await setup_database()
+    except Exception as exc:
+        print(f"[DB] Startup schema initialization skipped or failed: {exc}")
     await kafka_service.start()
     yield
-    # Shutdown: Stop the Kafka Consumer gracefully
     await kafka_service.stop()
 
 
