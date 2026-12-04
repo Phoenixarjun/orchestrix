@@ -200,3 +200,39 @@ class TestHybridRetriever:
         assert mock_mmr.called
         call_args = mock_mmr.call_args
         assert call_args is not None
+
+    @pytest.mark.asyncio
+    @patch("app.tools.retriever.reranker")
+    @patch("app.tools.retriever.maximal_marginal_relevance")
+    @patch("app.tools.retriever.embeddings")
+    async def test_hr_007_hybrid_bm25_rrf_fuses_lexical_and_dense(
+        self, mock_embeddings, mock_mmr, mock_reranker
+    ):
+        mock_embeddings.embed_query = MagicMock(return_value=[0.1] * 1024)
+        mock_mmr.return_value = [0, 1]
+        mock_reranker.acompress_documents = AsyncMock(side_effect=Exception("skip reranker"))
+
+        dense_prod = MockProductEmbedding(
+            product_id="PROD-DENSE",
+            content="Generic Wireless Mouse",
+            embedding=[0.1] * 1024,
+            metadata_blob={"category": "accessories"},
+        )
+        exact_model_prod = MockProductEmbedding(
+            product_id="PROD-EXACT",
+            content="ThinkPad X1 Carbon Gen12 Model 21KC",
+            embedding=[0.2] * 1024,
+            metadata_blob={"category": "laptops"},
+        )
+
+        dense_res = MagicMock()
+        dense_res.scalars.return_value.all.return_value = [dense_prod]
+        pool_res = MagicMock()
+        pool_res.scalars.return_value.all.return_value = [dense_prod, exact_model_prod]
+
+        mock_db_session = AsyncMock()
+        mock_db_session.execute = AsyncMock(side_effect=[dense_res, pool_res])
+
+        result = await HybridRetriever.search_products("21KC ThinkPad", mock_db_session)
+        assert "PROD-EXACT" in result
+        assert "PROD-DENSE" in result

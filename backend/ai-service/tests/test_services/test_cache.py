@@ -282,3 +282,52 @@ class TestAICacheIntegration:
         assert result["routed_agent"] == "catalog_agent"
         assert result["latency_ms"] == 100
         assert result["interaction_id"] == "test-123"
+
+
+class TestRealAICacheSemanticAndInvalidation:
+
+    @pytest.mark.asyncio
+    async def test_semantic_cache_hit_and_miss(self, mock_redis: AsyncMock):
+        from app.core.cache import AICache as RealAICache
+
+        cache = RealAICache()
+        cache.client = mock_redis
+
+        stored_entry = json.dumps({
+            "embedding": [1.0, 0.0, 0.0],
+            "response_data": {
+                "response": "MacBook Pro M3 is $1999.",
+                "routed_agent": "catalog_agent (Cached)",
+                "latency_ms": 20,
+                "interaction_id": "sem-1",
+            },
+        })
+        mock_redis.lrange = AsyncMock(return_value=[stored_entry])
+
+        hit = await cache.get_semantic_cached_response(
+            "ROLE_CUSTOMER", "best macbook", lambda _: [0.99, 0.01, 0.0]
+        )
+        assert hit is not None
+        assert hit["response"] == "MacBook Pro M3 is $1999."
+
+        miss = await cache.get_semantic_cached_response(
+            "ROLE_CUSTOMER", "headphones", lambda _: [0.0, 1.0, 0.0]
+        )
+        assert miss is None
+
+    @pytest.mark.asyncio
+    async def test_invalidate_catalog_cache_deletes_keys(self, mock_redis: AsyncMock):
+        from app.core.cache import AICache as RealAICache
+
+        async def fake_scan_iter(match=None):
+            yield "ai_cache:ROLE_CUSTOMER:laptops"
+            yield "ai_cache_semantic:ROLE_CUSTOMER"
+
+        mock_redis.scan_iter = fake_scan_iter
+        mock_redis.delete = AsyncMock()
+
+        cache = RealAICache()
+        cache.client = mock_redis
+
+        await cache.invalidate_catalog_cache()
+        assert mock_redis.delete.call_count == 2

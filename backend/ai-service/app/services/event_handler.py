@@ -4,6 +4,7 @@ import logging
 import uuid
 from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
+from app.core.cache import ai_cache
 from app.core.llm_factory import EmbeddingFactory
 from app.models.domain import ProductEmbedding
 
@@ -42,10 +43,12 @@ class CatalogEventHandler:
             if event_type in ["PRODUCT_CREATED", "PRODUCT_UPDATED"]:
                 logger.info(f"Processing UPSERT for product: {product_id}")
                 await CatalogEventHandler._upsert_vector(payload, db)
+                await ai_cache.invalidate_catalog_cache()
 
             elif event_type == "PRODUCT_DELETED":
                 logger.info(f"Processing DELETE for product: {product_id}")
                 await CatalogEventHandler._delete_vector(product_id, db)
+                await ai_cache.invalidate_catalog_cache()
 
             else:
                 logger.warning(f"Unknown event type: {event_type}")

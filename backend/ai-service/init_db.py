@@ -5,13 +5,14 @@ from app.models.domain import ProductEmbedding, AITelemetryLog
 
 async def setup_database():
     async with engine.begin() as conn:
-        print("Enabling pgvector extension...")
         await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector;"))
-        
-        print("Creating tables...")
         await conn.run_sync(Base.metadata.create_all)
-        
-    print("Database initialized successfully!")
+        await conn.execute(
+            text(
+                "CREATE INDEX IF NOT EXISTS idx_product_embeddings_hnsw "
+                "ON product_embeddings USING hnsw (embedding vector_cosine_ops);"
+            )
+        )
 
 if __name__ == "__main__":
     asyncio.run(setup_database())

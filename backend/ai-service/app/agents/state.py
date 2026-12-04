@@ -18,9 +18,7 @@ class AgentState(TypedDict):
     # Holds execution errors for the Evaluator node to self-correct
     errors: list[str]
     
-    # Add Identity Tracking
     user_id: str
     role: str
-    
-    # Telemetry Tracking
+    auth_token: str
     routed_model: str
