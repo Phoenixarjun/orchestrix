@@ -73,3 +73,6 @@ htmlcov/
 npm-debug.log*
 yarn-error.log*
 *.log
+
+
+docs/*
