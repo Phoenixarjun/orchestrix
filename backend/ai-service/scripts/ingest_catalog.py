@@ -87,9 +87,13 @@ async def seed_database():
         logger.info(f"Embedding and storing {len(products)} real products using NVIDIA Nemotron...")
         
         for item in products:
-            # 1. Safely extract the Mongo ObjectId (Look at the JSON you pasted)
-            raw_id = item.get("_id", {})
-            product_id = raw_id.get("$oid", str(uuid.uuid4())) if isinstance(raw_id, dict) else str(uuid.uuid4())
+            raw_id = item.get("id") or item.get("_id")
+            if isinstance(raw_id, dict):
+                product_id = raw_id.get("$oid") or str(uuid.uuid4())
+            elif raw_id:
+                product_id = str(raw_id)
+            else:
+                product_id = str(uuid.uuid4())
             
             # 2. Extract fields for the AI's "Text Brain"
             name = item.get("name", "Unknown Product")

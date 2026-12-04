@@ -29,12 +29,13 @@ class KafkaConsumerService:
     async def _consume_loop(self):
         try:
             async for msg in self.consumer:
-                raw_message = msg.value.decode("utf-8")
-                logger.debug(f"Received message: {raw_message}")
-                
-                # Use a fresh DB session for each event to prevent transaction locking
-                async with AsyncSessionLocal() as db:
-                    await CatalogEventHandler.process_product_event(raw_message, db)
+                try:
+                    raw_message = msg.value.decode("utf-8")
+                    logger.debug(f"Received message: {raw_message}")
+                    async with AsyncSessionLocal() as db:
+                        await CatalogEventHandler.process_product_event(raw_message, db)
+                except Exception as msg_err:
+                    logger.error(f"Failed to process Kafka message at offset {msg.offset}: {str(msg_err)}")
         except asyncio.CancelledError:
             logger.info("Kafka consume loop cancelled.")
         except Exception as e:

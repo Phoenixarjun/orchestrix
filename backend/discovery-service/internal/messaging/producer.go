@@ -58,13 +58,14 @@ func (p *KafkaProducer) PublishProductEvent(eventType domain.EventType, product 
 		EventType: eventType,
 		Timestamp: time.Now().UTC(),
 
-		ProductID: product.ID.Hex(),
-		Name:      product.Name,
-		Brand:     product.Brand,
-		Category:  product.Category,
-		Price:     product.Price,
-		InStock:   product.InStock,
-		ImageUrl:  product.ImageURL,
+		ProductID:   product.ID.Hex(),
+		Name:        product.Name,
+		Description: product.Description,
+		Brand:       product.Brand,
+		Category:    product.Category,
+		Price:       product.Price,
+		InStock:     product.InStock,
+		ImageUrl:    product.ImageURL,
 	}
 
 	// 2. Convert to JSON bytes
