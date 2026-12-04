@@ -31,10 +31,18 @@ public class OutboxEvent {
     @Column(nullable = false)
     private boolean processed;
 
+    @Builder.Default
+    private Integer retryCount = 0;
+
+    @Builder.Default
+    private Boolean failed = false;
+
     @PrePersist
     public void prePersist() {
         if (this.id == null) this.id = UUID.randomUUID().toString();
         this.createdAt = Instant.now();
         this.processed = false;
+        if (this.retryCount == null) this.retryCount = 0;
+        if (this.failed == null) this.failed = false;
     }
 }

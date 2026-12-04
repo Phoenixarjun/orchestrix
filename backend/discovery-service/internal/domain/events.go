@@ -20,6 +20,7 @@ type ProductEvent struct {
 	// The actual product data
 	ProductID   string  `json:"productId"`
 	Name        string  `json:"name"`
+	Description string  `json:"description"`
 	Brand       string  `json:"brand"`
 	Category    string  `json:"category"`
 	Price       float64 `json:"price"`
