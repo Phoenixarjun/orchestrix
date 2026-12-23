@@ -85,7 +85,7 @@ Client → API Gateway (JWT validation, RBAC, rate limiting)
               │
               ├─► Auth / User / BPO Services (Java)
               │
-              ├─► Discovery / Engagement / Analytics (Go — high-throughput reads)
+              ├─► Discovery / Engagement / Analytics (Go, high-throughput reads)
               │
               └─► Order Service → Redpanda → Saga Orchestrator
                                                   │
@@ -114,7 +114,7 @@ Eight Java services use Spring Boot 4 with a Java 21 target, three Go services u
 
 | Service | Port | Responsibility | Storage |
 | --- | ---: | --- | --- |
-| [API Gateway](backend/api-gateway) | 8000 | HTTP and WebSocket routing, JWT validation, route-level RBAC | — |
+| [API Gateway](backend/api-gateway) | 8000 | HTTP and WebSocket routing, JWT validation, route-level RBAC | None |
 | [Auth](backend/auth-service) | 9001 | Registration, sign-in, JWT issuance | PostgreSQL |
 | [User](backend/user-service) | 8083 | Profiles and shipping addresses | PostgreSQL |
 | [Discovery](backend/discovery-service) | 9011 | Product catalog, search, and cache-aside reads | MongoDB, Valkey |
@@ -198,7 +198,7 @@ The current Compose and Kind deployments use application polling workers for out
 
 ---
 
-## 🤖 AI Service — Hybrid RAG
+## 🤖 AI Service (Hybrid RAG)
 
 A LangGraph supervisor routes support requests to catalog retrieval, support tools, or a direct response. The chat API has a Server-Sent Events endpoint, applies prompt guardrails before graph execution, and uses exact and semantic caching for catalog responses. [Agent graph](backend/ai-service/app/agents/graph.py), [chat endpoints](backend/ai-service/app/api/chat.py)
 
@@ -212,11 +212,26 @@ The service records interaction telemetry and attaches Langfuse callbacks when c
 The implementation applies guardrails before agent routing. The sketch's hallucination-rate label describes an evaluation goal.
 
 ```text
-T+0s   → Pods terminated. Health checks begin failing.
-T+3s   → Kubernetes detects failures. Replacement pods scheduled.
-T+8s   → New pods pass readiness probes. NGINX Ingress updates routing tables.
-T+15s  → 100% transaction success rate restored.
-         Zero manual intervention. Zero data loss.
+User Query
+    │
+    ├─► BM25 Sparse Retrieval (keyword matching)
+    │
+    ├─► pgvector Dense Retrieval (semantic similarity)
+    │
+    └─► Reciprocal Rank Fusion (RRF merge)
+              │
+              ▼
+        Cross-Encoder Reranker
+              │
+              ▼
+        Custom Guardrails (PromptGuard)
+              │
+              ▼
+        LLM Generation
+              │
+              ▼
+        Langfuse Tracing
+        (tokens / latency / hallucination rate)
 ```
 
 </details>
@@ -235,9 +250,24 @@ T+15s  → 100% transaction success rate restored.
 | --- | --- |
 | [15-VU baseline](LoadTesting/01-baseline-test-15vu.md) | 157 requests, 1.91% HTTP failures, p95 **973.7 ms** |
 | [Ramp to 100 virtual users](LoadTesting/02-stress-test-100vu.md) | 1,659 requests, **22.66 requests/s** over the run, 2.29% HTTP failures, p50 **343.89 ms**, p95 **2.07 s** |
-| [Gateway and user database pod restarts](LoadTesting/03-chaos-engineering-recovery.md) | At 10 VUs, 49 of 444 requests failed during the full run. The report estimates **12–15 s** to restore successful catalog responses. |
+| [Gateway and user database pod restarts](LoadTesting/03-chaos-engineering-recovery.md) | At 10 VUs, 49 of 444 requests failed during the full run. The report estimates **12 to 15 seconds** to restore successful catalog responses. |
 
 The stress output shows TCP resets on the Windows host. It provides a symptom, with network saturation left as a hypothesis. The recovery result measures catalog availability and leaves database durability and in-flight checkout recovery unmeasured. This repository documents a development and experimentation environment. Production capacity, recovery objectives, and aggregate test coverage have no published measurements here.
+
+<details>
+<summary>Original recovery timeline sketch</summary>
+
+The timings in this sketch are illustrative. The recorded experiment reports catalog request recovery. It leaves data durability unmeasured.
+
+```text
+T+0s   → Pods terminated. Health checks begin failing.
+T+3s   → Kubernetes detects failures. Replacement pods scheduled.
+T+8s   → New pods pass readiness probes. NGINX Ingress updates routing tables.
+T+15s  → 100% transaction success rate restored.
+         Zero manual intervention. Zero data loss.
+```
+
+</details>
 
 The checked-in [catalog probe](load-test.js) currently runs a 10-VU profile through Kind ingress. For a Compose-based catalog load test with k6 installed, run the separate spike scenario below once the catalog is reachable. It writes a result JSON under `testing/scripts/`.
 
@@ -310,9 +340,12 @@ Run these from the indicated directories. For the Python test environment, use t
 
 ## 🔗 Author
 
-**Naresh B A** — Backend & AI Systems Engineer
+**Naresh B A**
 
-[![LinkedIn](https://img.shields.io/badge/LinkedIn-Naresh_B_A-0A66C2?style=flat-square&logo=linkedin&logoColor=white)](https://www.linkedin.com/in/naresh-b-a-1b5331243)
+Backend & AI Systems Engineer
+
+[Portfolio](https://nareshba.dev) · [LinkedIn](https://www.linkedin.com/in/naresh-b-a-1b5331243)
+
 [![GitHub](https://img.shields.io/badge/GitHub-Phoenixarjun-181717?style=flat-square&logo=github&logoColor=white)](https://github.com/Phoenixarjun)
 
 [MIT License](LICENSE)
