@@ -308,7 +308,7 @@ curl -fsS http://localhost:8000/actuator/health
 curl -fsS http://localhost:8000/api/products
 ```
 
-Open the [storefront](http://localhost:3000), [Grafana](http://localhost:3005), or [Zipkin](http://localhost:9411). Use the catalog request to check the Discovery route in addition to gateway health. Populated catalog and AI retrieval results depend on catalog records and embeddings. [Catalog seeder](backend/seeder), [AI catalog ingestion](backend/ai-service/scripts/ingest_catalog.py)
+Open the [storefront](http://localhost:3000), [Grafana](http://localhost:3005), or [Zipkin](http://localhost:9411). Check the [Prometheus targets page](http://localhost:9090/targets) to see which services are being scraped and inspect errors for targets that are down. Use the catalog request to check the Discovery route in addition to gateway health. Populated catalog and AI retrieval results depend on catalog records and embeddings. [Catalog seeder](backend/seeder), [AI catalog ingestion](backend/ai-service/scripts/ingest_catalog.py)
 
 ### Kubernetes (Kind)
 
